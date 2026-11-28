@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.armsx2.next
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.armsx2.GameInfo
+import com.armsx2.runtime.MainActivityRuntime as Runtime
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+fun NextHomeScreen(onOpenMenu: () -> Unit, onOpenGameSettings: (GameInfo) -> Unit) {
+    var library by rememberSaveable { mutableStateOf(false) }
+    if (library) {
+        BackHandler { library = false }
+        Column(Modifier.fillMaxSize()) {
+            TextButton(onClick = { library = false }) { Text("Back to NCAA NEXT") }
+            com.armsx2.ui.home.HomeScreen(onOpenMenu, onOpenGameSettings, Modifier.weight(1f))
+        }
+    } else {
+        NextLauncherScreen(onOpenMenu = onOpenMenu, onOpenLibrary = { library = true })
+    }
+}
+
+@Composable
+fun NextLauncherScreen(onOpenMenu: (() -> Unit)? = null, onOpenLibrary: (() -> Unit)? = null) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var version by remember { mutableIntStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var isoCandidate by remember { mutableStateOf<Pair<Uri, String>?>(null) }
+    var rootCandidate by remember { mutableStateOf<String?>(null) }
+    // Recheck permission and media after returning from Android settings or the picker.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) version++
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    fun task(block: suspend () -> Unit) {
+        busy = true
+        scope.launch {
+            try { block() } catch (e: Throwable) { error = e.message ?: "Selection failed. Please try again." }
+            finally { busy = false; version++ }
+        }
+    }
+    val isoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) task {
+            val name = withContext(Dispatchers.IO) { NextInstallation.inspectIso(context, uri) }
+            isoCandidate = uri to name
+        }
+    }
+    val biosPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) task { withContext(Dispatchers.IO) { NextInstallation.importBios(context, uri) } }
+    }
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) task {
+            rootCandidate = withContext(Dispatchers.IO) { NextInstallation.resolveDataTree(uri) }
+        }
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        version++
+        if (NextInstallation.hasStoragePermission()) folderPicker.launch(null)
+        else error = "File access was not granted. It is required for a shared data folder."
+    }
+    val legacyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) folderPicker.launch(null) else error = "Storage permission was not granted."
+    }
+    version // subscribe to selection/access changes
+    val isoName = Runtime.prefs.getString(NextInstallation.ISO_NAME, null)
+    val dataPath = Runtime.systemDirPosix()
+    val biosName = Runtime.bios.value?.let { "Selected (${java.io.File(it).name.take(18)}...)" }
+    val restartNeeded = Runtime.nativeReady.value && Runtime.currentInitDataRoot() != dataPath
+    val ready = remember(version, Runtime.systemDir.value, Runtime.bios.value) { NextInstallation.ready(context) }
+
+    Surface(color = Color(0xFF09151B), contentColor = Color(0xFFEAF2F4)) {
+        Column(
+            Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text("NCAA NEXT", fontSize = 34.sp, fontWeight = FontWeight.Black, color = Color(0xFF7FE3BE))
+            Text("27  /  ANDROID", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("Your team. Your dynasty.", style = MaterialTheme.typography.headlineSmall)
+            Text("Play your existing NEXT 27 v17.1 installation with the ARMSX2 Extended engine.")
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("GAME DAY", style = MaterialTheme.typography.labelLarge)
+                    Text(isoName ?: "Choose an already patched NCAA NEXT ISO")
+                    Button(onClick = { isoPicker.launch(arrayOf("*/*")) }, enabled = !busy) {
+                        Text(if (isoName == null) "Select patched ISO" else "Change patched ISO")
+                    }
+                    Text("The original game ISO cannot be patched in this version. Game images stay in their current location.",
+                        style = MaterialTheme.typography.bodySmall)
+                    Button(
+                        onClick = {
+                            task {
+                                val accessible = withContext(Dispatchers.IO) { NextInstallation.ready(context) }
+                                check(accessible) { "The ISO, BIOS or data folder is unavailable. Re-select it or restore file access." }
+                                if (!Runtime.setupComplete.value) Runtime.finishSetup()
+                                val info = NextInstallation.gameInfo()
+                                Runtime.launchGame(info.uri.toString(), info)
+                            }
+                        }, enabled = ready && !busy && !restartNeeded, modifier = Modifier.fillMaxWidth(),
+                    ) { Text("PLAY NCAA NEXT") }
+                }
+            }
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("YOUR INSTALLATION", style = MaterialTheme.typography.labelLarge)
+                    Text("Data folder: ${dataPath ?: "Not selected"}")
+                    OutlinedButton(onClick = {
+                        try {
+                            if (Build.VERSION.SDK_INT >= 30 && !NextInstallation.hasStoragePermission()) {
+                                permissionLauncher.launch(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                    Uri.parse("package:${context.packageName}")))
+                            } else if (Build.VERSION.SDK_INT < 30 && androidx.core.content.ContextCompat.checkSelfPermission(
+                                    context, android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                legacyPermission.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                            } else folderPicker.launch(null)
+                        } catch (e: Exception) { error = "Cannot open storage settings: ${e.message}" }
+                    }, enabled = !busy) { Text("Select data folder / import installation") }
+                    Text("Use internal shared storage or a supported SD card. Select the folder containing memcards, sstates and textures. Files are used in place.",
+                        style = MaterialTheme.typography.bodySmall)
+                    Text("BIOS: ${biosName ?: "Not selected"}")
+                    OutlinedButton(onClick = { biosPicker.launch(arrayOf("*/*")) }, enabled = !busy) { Text("Select PS2 BIOS") }
+                    Text("Supply your own BIOS. A small validated copy is kept by the app for reliable loading.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (!ready && !busy) Text("Select a readable patched ISO, BIOS and writable data folder to continue.")
+            if (restartNeeded) {
+                Text("The data folder changed. Restart to use the selected installation.")
+                Button(onClick = { Runtime.restartApp(context) }) { Text("Restart application") }
+            }
+            if (Runtime.setupComplete.value && !restartNeeded) {
+                OutlinedButton(onClick = { onOpenMenu?.invoke() }, enabled = onOpenMenu != null && !busy) { Text("Emulator settings & controls") }
+                TextButton(onClick = { onOpenLibrary?.invoke() }, enabled = onOpenLibrary != null && !busy) { Text("Open full emulator library") }
+            } else if (ready && !restartNeeded) {
+                OutlinedButton(onClick = { Runtime.finishSetup() }, enabled = !busy) { Text("Finish setup & open emulator settings") }
+            }
+            Text("NCAA NEXT 0.1.0 • RC4 engine\nSettings, GPU drivers, controller mapping, touch controls, memory cards and save states remain available.",
+                style = MaterialTheme.typography.bodySmall)
+        }
+    }
+    isoCandidate?.let { (uri, name) ->
+        AlertDialog(onDismissRequest = { isoCandidate = null }, title = { Text("Use patched NEXT 27 v17.1 ISO?") },
+            text = { Text("$name\n\nThis is the NCAA Football 06 base title. The serial cannot verify the mod version. Confirm that you have already patched this ISO for NEXT 27 v17.1.") },
+            confirmButton = { TextButton(onClick = {
+                isoCandidate = null
+                task { withContext(Dispatchers.IO) { NextInstallation.selectIso(context, uri, name) } }
+            }) { Text("Use patched ISO") } },
+            dismissButton = { TextButton(onClick = { isoCandidate = null }) { Text("Cancel") } })
+    }
+    rootCandidate?.let { path ->
+        AlertDialog(onDismissRequest = { rootCandidate = null }, title = { Text("Use this installation in place?") },
+            text = { Text("$path\n\nExisting saves and textures stay in this folder. If it contains emulator settings, those will replace this app's current emulator settings. Starting the emulator will save settings and gameplay here. Private GPU driver files from another app must be imported again.") },
+            confirmButton = { TextButton(onClick = {
+                rootCandidate = null
+                task {
+                    withContext(Dispatchers.IO) { NextInstallation.adoptDataRoot(path) }
+                }
+            }) { Text("Use installation") } },
+            dismissButton = { TextButton(onClick = { rootCandidate = null }) { Text("Cancel") } })
+    }
+    error?.let { message ->
+        AlertDialog(onDismissRequest = { error = null }, title = { Text("Selection needs attention") },
+            text = { Text(message) }, confirmButton = { TextButton(onClick = { error = null }) { Text("OK") } })
+    }
+}
