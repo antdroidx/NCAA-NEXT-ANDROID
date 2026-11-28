@@ -214,3 +214,36 @@ The follow-up documentation commit records these results without changing build
 inputs. PR #2 remains draft, unmerged, with no auto-merge. Physical-device
 launch/NEXT 27/Close Game/relaunch acceptance remains pending; the exact crash
 cause cannot be declared confirmed until that test or a crash trace is available.
+
+
+## Standalone NCAA NEXT Android — 2026-11-28
+
+Target checkout: `antdroidx/NCAA-NEXT-ANDROID`, imported HEAD
+`995dcb0e1ca988426a82f57bc187e657af37a596`, matching original Extended HEAD.
+Workspace initially contained only the original ISO; target cloned into `app/`.
+Original repository is read-only reference and receives no commits or workflows.
+
+Audit confirms the RC4 overlay, versionCode 128124, pinned upstream
+`f4904cb5e3b322178e3815683e221f3ab9354d2e`. Historical
+`baseline/known-good.json` is 0.1.9, not RC4 evidence. See ARCHITECTURE.md,
+ROADMAP.md and PHASE1_TEST_PLAN.md for architecture, import risks and gates.
+
+Untouched baseline run 46190660061 failed at restoring production signing
+secrets, before compilation. Target has no inherited release secrets. Added
+explicit development-signing mode on branch `codex/ncaa-next-phase1`; production
+signing behavior remains the default. RC4 rebuild run 46190901509 is pending.
+No standalone functional patch is applied until the baseline build passes.
+
+Local audit suite: 13 tests, 11 passed, 2 skipped for missing host C++ compiler.
+Source overlay replay passed against pinned upstream; lifecycle source verifier
+passed. Native texture/atlas/selective host verifiers cannot execute locally
+without c++/g++; CI is the execution environment for those checks.
+Added `scripts/prepare_source.py` to replay the workflow patch order locally,
+using UTF-8 Python subprocesses for Windows compatibility.
+
+Official v17.1 release RC4 APK downloaded as independent reference:
+SHA-256 `ef1f3b2377c55cf6df853203e3c8e1ce77a0c85d5fcd80e1ed9cbd2feb32aff2`.
+Metadata confirms `com.armsx2.ncaanext`, 128124, 0.2.5-RC4, SDK 26 minimum.
+No original ISO or BIOS is added to source/build assets. No physical device
+is connected. Emulator UI checks and full rebuild results will be recorded
+separately when available.
