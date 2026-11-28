@@ -22,7 +22,11 @@ baseline = json.loads((Path(__file__).resolve().parents[1] / 'baseline/rc4.json'
 reports = {}
 with zipfile.ZipFile(apk) as z, tempfile.TemporaryDirectory() as tmp:
     actual = {n: hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist() if n.startswith('lib/') and n.endswith('.so')}
-    assert actual == baseline['native_sha256'], 'Standalone native binaries differ from verified RC4'
+    native_match = actual == baseline['native_sha256']
+    if '--rebuilt-native' in sys.argv[3:]:
+        assert actual.keys() == baseline['native_sha256'].keys(), 'Unexpected native library set'
+    else:
+        assert native_match, 'Standalone native binaries differ from verified RC4'
     assert not any(n.lower().endswith('.iso') or (n.startswith('assets/bios/') and n.lower().endswith(('.bin', '.rom'))) for n in z.namelist())
     for name in z.namelist():
         if not re.fullmatch(r'classes\d*\.dex', name):
@@ -34,6 +38,7 @@ with zipfile.ZipFile(apk) as z, tempfile.TemporaryDirectory() as tmp:
                               check=True, capture_output=True).stdout.decode('utf-8', errors='replace')
         reports[name] = audit(data, dump)
 assert reports
-output = {'apk_sha256': hashlib.sha256(apk.read_bytes()).hexdigest(), 'native_match_rc4': True, 'dex': reports}
+output = {'apk_sha256': hashlib.sha256(apk.read_bytes()).hexdigest(), 'native_match_rc4': native_match,
+          'native_sha256': actual, 'dex': reports}
 (apk.parent / 'next-apk-verification.json').write_text(json.dumps(output, indent=2) + '\n')
 print(json.dumps(output, indent=2))

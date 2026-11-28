@@ -46,6 +46,28 @@ fun NextHomeScreen(onOpenMenu: () -> Unit, onOpenGameSettings: (GameInfo) -> Uni
 
 @Composable
 fun NextLauncherScreen(onOpenMenu: (() -> Unit)? = null, onOpenLibrary: (() -> Unit)? = null) {
+    val activity = LocalContext.current as? android.app.Activity
+    DisposableEffect(activity) {
+        val controller = activity?.let { androidx.core.view.WindowInsetsControllerCompat(it.window, it.window.decorView) }
+        val previous = controller?.isAppearanceLightStatusBars
+        onDispose { if (previous != null) controller?.isAppearanceLightStatusBars = previous }
+    }
+    SideEffect {
+        activity?.let { androidx.core.view.WindowInsetsControllerCompat(it.window, it.window.decorView).isAppearanceLightStatusBars = false }
+    }
+    MaterialTheme(colorScheme = darkColorScheme(
+        primary = Color(0xFF7FE3BE), onPrimary = Color(0xFF06251B),
+        primaryContainer = Color(0xFF224E40), onPrimaryContainer = Color(0xFFD0F8E7),
+        background = Color(0xFF09151B), onBackground = Color(0xFFEAF2F4),
+        surface = Color(0xFF13252E), onSurface = Color(0xFFEAF2F4),
+        onSurfaceVariant = Color(0xFFBDCED5), surfaceContainerHighest = Color(0xFF203640),
+    )) {
+        NextLauncherContent(onOpenMenu, onOpenLibrary)
+    }
+}
+
+@Composable
+private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() -> Unit)?) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var version by remember { mutableIntStateOf(0) }

@@ -247,3 +247,56 @@ Metadata confirms `com.armsx2.ncaanext`, 128124, 0.2.5-RC4, SDK 26 minimum.
 No original ISO or BIOS is added to source/build assets. No physical device
 is connected. Emulator UI checks and full rebuild results will be recorded
 separately when available.
+
+### Baseline and Phase 1 build results
+
+RC4 baseline run 46190901509 passed. APK SHA-256:
+`e9458267f7fb24b94de403b68b81df928620777ae957f6c4c69db0d66bee9d67`.
+The Gradle/build audit step took 950 seconds with a cold compiler cache.
+Recorded all 14 native hashes and original overlay input hashes in
+`baseline/rc4.json`; the historical 0.1.9 manifest remains unchanged.
+
+Phase 1 adds `org.ncaanext.android`, NEXT branding, a dedicated Compose launcher,
+ISO pointer selection with SLUS-21214 probe and explicit v17.1 attestation,
+bounded/content-addressed BIOS imports, and shared/SD data-root adoption.
+The native engine source and JNI names remain unchanged. Settings, original
+library, drivers, controller mapping, touch UI, cards and state paths remain.
+Adoption requires consent before importing folder settings; saved graphics/OSD,
+frame-queue and affinity choices bypass upstream automatic default migrations.
+Missing native-accessible data roots no longer fall back to Android/data.
+Storage switches after engine init require restart. Inherited ARMSX2 updater
+is disabled for this package. The full frontend overlay replay passed; 9,043
+native source/input files match the RC4 tree.
+
+First launcher attempts exposed the upstream no-window-modal guard and the
+absence of a release-variant unit-test task. Replaced confirmations with existing
+controller-aware overlays, registered launcher buttons for controller navigation,
+and use `testGithubDebugUnitTest`. No guard was disabled.
+
+CI run 46194998139 at `e2dfb93c9a8626ff1575b4e4bef91441cb7a7f7f` passed.
+Build/audit step: 318 seconds using the hash-verified RC4 native artifact.
+APK SHA-256: `fab5752cd0c22abc71454d1159b2bb678787923bee5ac886479978a17af42771`.
+All 14 packaged native binaries match RC4 exactly; 201,627 DEX invokes passed
+the structural audit. Settings declarations and signing passed. Local Windows
+frontend build also passed; all 50 JVM tests passed, including 5 new tests for
+BIOS deduplication, bounded/rejected imports, existing-file protection and
+non-destructive storage probing.
+
+Emulator: disposable API 36 x86_64 Google Play image with ARM64 translation.
+Installed original official RC4 and standalone package side by side. Observed
+NEXT launcher, disabled Play without valid setup, ISO-picker cancellation,
+valid BIOS import using the user-provided ROM0, invalid BIOS rejection retaining
+the valid selection, invalid ISO rejection, Android all-files permission flow,
+folder adoption/cancellation and persistence after force-stop/relaunch.
+Custom-texture sentinel SHA-256 remained
+`0a9cd4cd09f4cc2a4f970148ba7f21508a006ad1c9b844593860ef9c0cb2a404`.
+App external-files directory contained logs only during incomplete setup; no
+second memcard/texture/state installation was created there.
+
+The BIOS ZIP was extracted only to ignored QA artifacts and the disposable
+emulator. BIOS and original ISO remain outside the repository and APK assets.
+No patched NEXT ISO was supplied. No gameplay, Close/Reset, save persistence,
+physical SD-card behavior, GPU-driver performance or physical-device test is
+claimed. Those acceptance cases remain pending in PHASE1_TEST_PLAN.md.
+Final theme/readability iteration and final artifact hashes are recorded in
+PHASE1_BUILD_RESULTS.md.

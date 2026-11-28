@@ -7,12 +7,12 @@
 - [x] Document architecture and storage/import constraints.
 - [x] Start untouched baseline build; identify missing target signing secrets.
 - [x] Add explicit development-signing mode without changing emulator behavior.
-- [ ] Verify a complete RC4 baseline APK build.
-- [ ] Establish independent package ID and NCAA NEXT branding.
-- [ ] Implement launcher, existing ISO/BIOS/data selection and direct launch.
-- [ ] Keep full emulator settings, library, drivers, input, saves and cards.
-- [ ] Confirm adoption before initialization; preserve existing files/settings.
-- [ ] Build and audit Phase 1 APK; provide artifact and exact results.
+- [x] Verify a complete RC4 baseline APK build.
+- [x] Establish independent package ID and NCAA NEXT branding.
+- [x] Implement launcher, existing ISO/BIOS/data selection and direct launch.
+- [x] Keep full emulator settings, library, drivers, input, saves and cards.
+- [x] Confirm adoption before initialization; preserve existing files/settings.
+- [x] Build and audit Phase 1 APK; provide artifact and exact results.
 - [ ] Physical ARM64 device acceptance for NEXT 27 v17.1.
 
 ## Phase 2 — textures

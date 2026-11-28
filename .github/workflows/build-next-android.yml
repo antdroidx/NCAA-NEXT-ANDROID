@@ -460,7 +460,9 @@ jobs:
           fi
           python3 "$PWD/../../../scripts/audit_settings_bytecode.py" "$PWD/app/build"
           if [ '${{ inputs.standalone_frontend }}' = true ]; then
-            python3 "$PWD/../../../scripts/verify_next_apk.py" "$FINAL_APK" "$(dirname "$APKSIGNER")"
+            AUDIT_ARGS=()
+            if [ '${{ inputs.reuse_rc4_native }}' != true ]; then AUDIT_ARGS+=(--rebuilt-native); fi
+            python3 "$PWD/../../../scripts/verify_next_apk.py" "$FINAL_APK" "$(dirname "$APKSIGNER")" "${AUDIT_ARGS[@]}"
           else
             python3 "$PWD/../../../scripts/verify_extended_apk.py" "$FINAL_APK" "$(dirname "$APKSIGNER")"
           fi
@@ -488,4 +490,3 @@ jobs:
           path: out/*
           retention-days: 30
           if-no-files-found: error
-
