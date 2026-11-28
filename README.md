@@ -15,7 +15,8 @@ Physical-device gameplay acceptance remains pending.
    Grant Android file access when requested. To adopt an existing installation,
    select its root containing `memcards`, `sstates`, `textures` and settings.
    Review and accept the folder/settings adoption prompt. Files stay in place.
-4. Select your own PS2 BIOS. The app validates a bounded, content-addressed copy
+4. Extract any BIOS ZIP first, then select your own PS2 BIOS image (for example ROM0).
+   The app validates a bounded, content-addressed copy
    in private internal storage; it does not replace existing BIOS files.
 5. Press **Play NCAA NEXT**. Use **Emulator settings & controls** for the full
    existing settings interface, GPU drivers, controller mapping, touch controls,
@@ -51,7 +52,9 @@ Frontend iteration verifies that all recorded overlay inputs are unchanged and
 that every packaged native library matches that baseline. The build cache and
 original Actions artifact supply the verified APK; if both expire, use a full
 native build and establish a new verified baseline before reusing its binaries.
-Development signing is separate from a production release.
+Development signing is separate from a production release. The development key
+is cached in Actions; production distribution needs a durable encrypted signing
+key and backup, since cache eviction must not determine release identity.
 
 For local work, extract the pinned upstream ZIP, then run:
 

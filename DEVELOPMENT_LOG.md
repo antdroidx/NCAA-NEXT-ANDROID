@@ -300,3 +300,21 @@ physical SD-card behavior, GPU-driver performance or physical-device test is
 claimed. Those acceptance cases remain pending in PHASE1_TEST_PLAN.md.
 Final theme/readability iteration and final artifact hashes are recorded in
 PHASE1_BUILD_RESULTS.md.
+
+### Final delivery and signing correction
+
+Update testing caught implicit debug-signer drift in internal candidates.
+Explicitly bound release signing to the cached development keystore via generated
+properties. Final run 46199109492 passed at commit 7db4edf; package
+`org.ncaanext.android`, 1 / 0.1.0-phase1. APK SHA-256:
+`74ef0e1d3a9dd2ae5c039b03f0e502c60ff72a7c2bae3d108fa11c99e2be47d4`.
+All 14 native libraries match RC4; 201,699 DEX invokes pass. Downloaded APK
+signature, ZIP alignment and native/DEX audits independently passed locally.
+The final APK installs and reinstalls as an update in the disposable emulator,
+preserving the selected shared data directory. Portrait/landscape UI inspection
+and scroll access passed with no recorded crash. See PHASE1_BUILD_RESULTS.md
+for full evidence and explicit device/gameplay limitations.
+
+The development signing cache is not durable production signing storage. A
+production release needs independent retained encrypted key material and backup.
+Original emulator production credentials were never read or copied.
