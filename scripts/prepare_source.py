@@ -13,13 +13,15 @@ import yaml
 OVERLAY = Path(__file__).resolve().parents[1]
 
 
-def prepare(source):
+def prepare(source, standalone=False):
     source = source.resolve()
     if not (source / 'platforms/android/gradlew').is_file():
         raise SystemExit('Expected an extracted pinned upstream source tree')
     workflow = yaml.safe_load((OVERLAY / '.github/workflows/build-next-android.yml').read_text())
     for step in workflow['jobs']['build-android']['steps']:
         if step.get('working-directory') != 'src':
+            continue
+        if step['name'] == 'Apply standalone NCAA NEXT frontend' and not standalone:
             continue
         run = step.get('run', '')
         if 'cat > /tmp/patch_next128.py' in run:
@@ -31,8 +33,8 @@ def prepare(source):
         if 'patches/arm64-selective.patch' in run:
             for patch in ('arm64-selective.patch', 'oboe-safe-bursts.patch'):
                 subprocess.run(['git', 'apply', str(OVERLAY / 'patches' / patch)], cwd=source, check=True)
-    print('Prepared RC4 cpu-audio/fastmem source using CI patch order')
+    print('Prepared ' + ('standalone NEXT' if standalone else 'RC4') + ' source using CI patch order')
 
 
 if __name__ == '__main__':
-    prepare(Path(sys.argv[1]))
+    prepare(Path(sys.argv[1]), standalone="--standalone" in sys.argv[2:])

@@ -437,7 +437,7 @@ jobs:
             VERSION_NAME=0.1.0-phase1
           fi
           printf 'applicationId=%s\nversionCode=%s\nversionName=%s\nstandalone=%s\nreuseRc4Native=%s\n' "$APPLICATION_ID" "$VERSION_CODE" "$VERSION_NAME" '${{ inputs.standalone_frontend }}' '${{ inputs.reuse_rc4_native }}' >> "$PWD/../../../out/build-info.txt"
-          ./gradlew :app:assembleGithubRelease :app:testGithubReleaseUnitTest \
+          ./gradlew :app:assembleGithubRelease :app:testGithubDebugUnitTest \
             -Parmsx2.applicationId="$APPLICATION_ID" \
             -Parmsx2.appLabel="$APP_LABEL" \
             -Parmsx2.versionCode="$VERSION_CODE" \
@@ -488,3 +488,4 @@ jobs:
           path: out/*
           retention-days: 30
           if-no-files-found: error
+

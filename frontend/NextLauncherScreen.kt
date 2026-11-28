@@ -21,6 +21,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.armsx2.ui.common.ConfirmOverlay
+import com.armsx2.ui.common.NotifyOverlay
+import com.armsx2.ui.settings.controllerFocusable
 import com.armsx2.GameInfo
 import com.armsx2.runtime.MainActivityRuntime as Runtime
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +36,7 @@ fun NextHomeScreen(onOpenMenu: () -> Unit, onOpenGameSettings: (GameInfo) -> Uni
     if (library) {
         BackHandler { library = false }
         Column(Modifier.fillMaxSize()) {
-            TextButton(onClick = { library = false }) { Text("Back to NCAA NEXT") }
+            NextButton(onClick = { library = false }) { Text("Back to NCAA NEXT") }
             com.armsx2.ui.home.HomeScreen(onOpenMenu, onOpenGameSettings, Modifier.weight(1f))
         }
     } else {
@@ -108,12 +111,12 @@ fun NextLauncherScreen(onOpenMenu: (() -> Unit)? = null, onOpenLibrary: (() -> U
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("GAME DAY", style = MaterialTheme.typography.labelLarge)
                     Text(isoName ?: "Choose an already patched NCAA NEXT ISO")
-                    Button(onClick = { isoPicker.launch(arrayOf("*/*")) }, enabled = !busy) {
+                    NextButton(onClick = { isoPicker.launch(arrayOf("*/*")) }, enabled = !busy) {
                         Text(if (isoName == null) "Select patched ISO" else "Change patched ISO")
                     }
                     Text("The original game ISO cannot be patched in this version. Game images stay in their current location.",
                         style = MaterialTheme.typography.bodySmall)
-                    Button(
+                    NextButton(
                         onClick = {
                             task {
                                 val accessible = withContext(Dispatchers.IO) { NextInstallation.ready(context) }
@@ -130,7 +133,7 @@ fun NextLauncherScreen(onOpenMenu: (() -> Unit)? = null, onOpenLibrary: (() -> U
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("YOUR INSTALLATION", style = MaterialTheme.typography.labelLarge)
                     Text("Data folder: ${dataPath ?: "Not selected"}")
-                    OutlinedButton(onClick = {
+                    NextButton(onClick = {
                         try {
                             if (Build.VERSION.SDK_INT >= 30 && !NextInstallation.hasStoragePermission()) {
                                 permissionLauncher.launch(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
@@ -144,7 +147,7 @@ fun NextLauncherScreen(onOpenMenu: (() -> Unit)? = null, onOpenLibrary: (() -> U
                     Text("Use internal shared storage or a supported SD card. Select the folder containing memcards, sstates and textures. Files are used in place.",
                         style = MaterialTheme.typography.bodySmall)
                     Text("BIOS: ${biosName ?: "Not selected"}")
-                    OutlinedButton(onClick = { biosPicker.launch(arrayOf("*/*")) }, enabled = !busy) { Text("Select PS2 BIOS") }
+                    NextButton(onClick = { biosPicker.launch(arrayOf("*/*")) }, enabled = !busy) { Text("Select PS2 BIOS") }
                     Text("Supply your own BIOS. A small validated copy is kept by the app for reliable loading.", style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -152,40 +155,55 @@ fun NextLauncherScreen(onOpenMenu: (() -> Unit)? = null, onOpenLibrary: (() -> U
             if (!ready && !busy) Text("Select a readable patched ISO, BIOS and writable data folder to continue.")
             if (restartNeeded) {
                 Text("The data folder changed. Restart to use the selected installation.")
-                Button(onClick = { Runtime.restartApp(context) }) { Text("Restart application") }
+                NextButton(onClick = { Runtime.restartApp(context) }) { Text("Restart application") }
             }
             if (Runtime.setupComplete.value && !restartNeeded) {
-                OutlinedButton(onClick = { onOpenMenu?.invoke() }, enabled = onOpenMenu != null && !busy) { Text("Emulator settings & controls") }
-                TextButton(onClick = { onOpenLibrary?.invoke() }, enabled = onOpenLibrary != null && !busy) { Text("Open full emulator library") }
+                NextButton(onClick = { onOpenMenu?.invoke() }, enabled = onOpenMenu != null && !busy) { Text("Emulator settings & controls") }
+                NextButton(onClick = { onOpenLibrary?.invoke() }, enabled = onOpenLibrary != null && !busy) { Text("Open full emulator library") }
             } else if (ready && !restartNeeded) {
-                OutlinedButton(onClick = { Runtime.finishSetup() }, enabled = !busy) { Text("Finish setup & open emulator settings") }
+                NextButton(onClick = { Runtime.finishSetup() }, enabled = !busy) { Text("Finish setup & open emulator settings") }
             }
             Text("NCAA NEXT 0.1.0 • RC4 engine\nSettings, GPU drivers, controller mapping, touch controls, memory cards and save states remain available.",
                 style = MaterialTheme.typography.bodySmall)
         }
     }
     isoCandidate?.let { (uri, name) ->
-        AlertDialog(onDismissRequest = { isoCandidate = null }, title = { Text("Use patched NEXT 27 v17.1 ISO?") },
-            text = { Text("$name\n\nThis is the NCAA Football 06 base title. The serial cannot verify the mod version. Confirm that you have already patched this ISO for NEXT 27 v17.1.") },
-            confirmButton = { TextButton(onClick = {
+        ConfirmOverlay(
+            title = "Use patched NEXT 27 v17.1 ISO?",
+            message = "$name\n\nThis is the NCAA Football 06 base title. The serial cannot verify the mod version. Confirm that you have already patched this ISO for NEXT 27 v17.1.",
+            confirmLabel = "Use patched ISO", idPrefix = "next-iso",
+            onConfirm = {
                 isoCandidate = null
                 task { withContext(Dispatchers.IO) { NextInstallation.selectIso(context, uri, name) } }
-            }) { Text("Use patched ISO") } },
-            dismissButton = { TextButton(onClick = { isoCandidate = null }) { Text("Cancel") } })
+            }, onDismiss = { isoCandidate = null },
+        )
     }
     rootCandidate?.let { path ->
-        AlertDialog(onDismissRequest = { rootCandidate = null }, title = { Text("Use this installation in place?") },
-            text = { Text("$path\n\nExisting saves and textures stay in this folder. If it contains emulator settings, those will replace this app's current emulator settings. Starting the emulator will save settings and gameplay here. Private GPU driver files from another app must be imported again.") },
-            confirmButton = { TextButton(onClick = {
+        ConfirmOverlay(
+            title = "Use this installation in place?",
+            message = "$path\n\nExisting saves and textures stay in this folder. If it contains emulator settings, those will replace this app's current emulator settings. Starting the emulator will save settings and gameplay here. Private GPU driver files from another app must be imported again.",
+            confirmLabel = "Use installation", idPrefix = "next-folder",
+            onConfirm = {
                 rootCandidate = null
-                task {
-                    withContext(Dispatchers.IO) { NextInstallation.adoptDataRoot(path) }
-                }
-            }) { Text("Use installation") } },
-            dismissButton = { TextButton(onClick = { rootCandidate = null }) { Text("Cancel") } })
+                task { withContext(Dispatchers.IO) { NextInstallation.adoptDataRoot(path) } }
+            }, onDismiss = { rootCandidate = null },
+        )
     }
     error?.let { message ->
-        AlertDialog(onDismissRequest = { error = null }, title = { Text("Selection needs attention") },
-            text = { Text(message) }, confirmButton = { TextButton(onClick = { error = null }) { Text("OK") } })
+        NotifyOverlay(title = "Selection needs attention", message = message,
+            onDismiss = { error = null }, idPrefix = "next-error")
     }
+}
+
+@Composable
+private fun NextButton(
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val id = remember { "next." + java.util.UUID.randomUUID().toString() }
+    Button(onClick = onClick, enabled = enabled,
+        modifier = modifier.controllerFocusable(if (enabled) id else null, onConfirm = if (enabled) onClick else null),
+        content = content)
 }

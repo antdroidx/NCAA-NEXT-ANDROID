@@ -43,6 +43,14 @@ def patch():
                     onOpenMenu = { setupEditorVisible.value = false },
                     onOpenLibrary = { setupEditorVisible.value = false },
                 )''')
+    s = once(s, 'val effectiveBios = resolved.biosFilename.takeIf { it.isNotBlank() }',
+             'val effectiveBios = resolved.biosFilename.takeIf { it.isNotBlank() && instance?.let { ctx -> File(internalBiosDir(ctx), it).isFile } == true }')
+    s = once(s, '''            return custom?.takeIf { validateSystemDirWritable(it) }
+                ?: context.getExternalFilesDir(null)?.absolutePath
+                ?: context.dataDir.absolutePath''', '''            check(custom != null && validateSystemDirWritable(custom)) {
+                "NCAA NEXT data folder unavailable; re-select it in the launcher."
+            }
+            return custom''')
     # Automatic migrations can override explicit frame-queue and CPU-affinity choices.
     for method in ('migrateLowLatencyOff', 'migrateAffinityPerfCores'):
         old = f'        runCatching {{ com.armsx2.config.ConfigStore.{method}(applicationContext) }}'
@@ -96,11 +104,13 @@ def patch():
     <path android:fillColor="#7FE3BE" android:pathData="M27,76V32h10l23,29V32h12v44H61L39,47v29z"/>
     <path android:fillColor="#FFFFFF" android:pathData="M26,82h49v3H26z"/>
 </vector>''')
+    (ROOT / 'res/drawable/ic_next_monochrome.xml').write_text('''<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#FFFFFF" android:pathData="M27,76V32h10l23,29V32h12v44H61L39,47v29z"/></vector>''')
     for name in ('ic_launcher.xml', 'ic_launcher_round.xml'):
         p = ROOT / 'res/mipmap-anydpi-v26' / name
         tree = ET.parse(p)
         ns = '{http://schemas.android.com/apk/res/android}'
         tree.getroot().find('foreground').set(ns + 'drawable', '@drawable/ic_next_foreground')
+        tree.getroot().find('monochrome').set(ns + 'drawable', '@drawable/ic_next_monochrome')
         tree.write(p, encoding='utf-8', xml_declaration=True)
     print('Applied independent NCAA NEXT launcher, branding and guarded storage/import flow')
 
