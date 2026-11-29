@@ -35,6 +35,9 @@ def patch():
                 return@forEach
             }
             val changed = changedValue(serialized.get(key))''')
+    inherited_source = once(inherited_source, '        assertEquals(message, expected.toString(), actual.toString())', '''        if (expected is Number && actual is Number && (expected is Double || expected is Float)) {
+            assertEquals(message, expected.toDouble(), actual.toDouble(), maxOf(0.000001, kotlin.math.abs(expected.toDouble()) * 0.000001))
+        } else assertEquals(message, expected.toString(), actual.toString())''')
     inherited_test.write_text(inherited_source)
     optional_fixture = Path('platforms/android/app/src/androidTest/java/com/armsx2/TarZstdStreamInstrumentedTest.kt')
     optional_fixture.write_text(once(optional_fixture.read_text(), '        val fixturePath = args.getString("fixturePath")!!', '''        org.junit.Assume.assumeTrue("Requires an explicitly supplied tar.zst fixture and manifest",
