@@ -5,6 +5,13 @@ Application ID: `org.ncaanext.android`. It installs alongside ARMSX2 Extended.
 Supports NEXT 27 installations on ARM64 Android 8+.
 Physical-device gameplay acceptance remains pending.
 
+Version 0.3.4 adds **Replace outdated files without backup** beside the retained-backup
+option. Only reviewed conflicting official paths are replaced. Temporary rollback
+files protect an interrupted commit and are discarded after a successful update.
+PLAY NCAA NEXT explicitly enables direct game boot in both the resolved settings
+and staged game INI, so inherited full-BIOS settings cannot redirect it to the
+memory-card browser. This boot policy does not rewrite saved emulator settings.
+
 Version 0.3.3 defaults ISO installer downloads and texture checks to the latest
 stable official v17 release. Choose an older version manually in either installer;
 the choice applies to game and textures. ZIP selection stays manual after the

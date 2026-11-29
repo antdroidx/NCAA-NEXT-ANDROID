@@ -553,3 +553,28 @@ matching the 0.3.2 APK, and versionCode 7. All RC4 native hashes match. Download
 and checksum-verified under ignored out/latest-releases-online. This is an
 update-compatible development build, not a production-signed public release.
 Run: https://github.com/antdroidx/NCAA-NEXT-ANDROID/actions/runs/46322218526
+
+## Texture replacement and direct NEXT boot (0.3.4)
+
+Added an explicit no-retained-backup replacement option alongside backup-and-replace.
+Both Source ZIP and selective file installation pass the choice through the service
+and journal. Old files remain available only for rollback until commit completes;
+no-backup completion deletes them. Recovery rolls back interrupted commits, but
+finishes deletion after an already-complete update without restoring outdated files.
+Old journal entries retain their previous backup behavior. Summary text reports the
+chosen backup behavior and no longer labels all installations v17.1.
+
+NEXT startup now resolves EnableFastBoot=true for SLUS-21214 and explicitly stages
+that key into the game INI even when global already enables it, preventing inherited
+full-BIOS settings or stale INI values from winning during initialization. It uses
+an in-memory settings copy and leaves saved preferences, other games, and BIOS
+launch unchanged. The runtime hook covers deferred cold launch and reset too.
+Physical-device reproduction of the reported intermittent BIOS browser remains
+unavailable; tests cover the settings emitted to the core rather than proving
+on-device boot behavior.
+
+Standalone CI version: 0.3.4-phase3 / code 8. Local Android compilation and 68 NEXT
+tests passed (zero failures, two optional skips). Standalone JVM texture/ISO/release
+suite: 57 tests with zero failures. Added regression coverage for ZIP/file no-backup
+replacement, interrupted commit rollback, completed-update cleanup after process
+death, explicit direct-boot emission, and preservation of unrelated settings.

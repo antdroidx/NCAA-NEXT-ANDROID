@@ -25,6 +25,7 @@ fun NextTextureSection(dataPath: String?, blocked: Boolean) {
     val task by NextTextureTasks.state.collectAsState()
     var message by remember { mutableStateOf<String?>(null) }
     var replacePrompt by remember { mutableStateOf(false) }
+    var withoutBackup by remember { mutableStateOf(false) }
     var summary by remember { mutableStateOf("Checking texture installation…") }
     var pending by remember { mutableStateOf(false) }
     var enabled by remember { mutableStateOf<Boolean?>(null) }
@@ -40,12 +41,12 @@ fun NextTextureSection(dataPath: String?, blocked: Boolean) {
     }
     val nativeReady = com.armsx2.runtime.MainActivityRuntime.nativeReady.value
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    fun start(action: String, source: String? = null, replace: Boolean = false) {
+    fun start(action: String, source: String? = null, replace: Boolean = false, retainBackups: Boolean = true) {
         try {
             if (Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(context,
                     android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
                 notifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-            NextTextureTasks.start(context, action, source, replace)
+            NextTextureTasks.start(context, action, source, replace, retainBackups)
         } catch (error: Exception) { message = error.message ?: "Could not start texture installation." }
     }
     val zipPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -115,10 +116,11 @@ fun NextTextureSection(dataPath: String?, blocked: Boolean) {
                         Text("Install missing files · keep existing")
                     }
                     if (plan.conflicts > 0) {
-                        Text("Including replacements needs ${gib(plan.needed(true))} GiB. Existing files are backed up first.", style = MaterialTheme.typography.bodySmall)
-                        NextButton(onClick = { replacePrompt = true }, enabled = !blocked && plan.root.usableSpace >= plan.needed(true)) { Text("Review replacements") }
+                        Text("Including replacements needs ${gib(plan.needed(true))} GiB. Choose whether to keep backups of replaced files.", style = MaterialTheme.typography.bodySmall)
+                        NextButton(onClick = { withoutBackup = false; replacePrompt = true }, enabled = !blocked && plan.root.usableSpace >= plan.needed(true)) { Text("Review replacements with backup") }
+                        NextButton(onClick = { withoutBackup = true; replacePrompt = true }, enabled = !blocked && plan.root.usableSpace >= plan.needed(true)) { Text("Replace outdated files without backup") }
                     }
-                    if (plan.changes.isEmpty()) Text("All official textures match v17.1. No download needed.")
+                    if (plan.changes.isEmpty()) Text("All official textures match ${task.release}. No download needed.")
                     else if (plan.root.usableSpace < plan.needed(false)) Text("Free more storage before installing. No files have been changed.")
                 }
             }
@@ -143,9 +145,9 @@ fun NextTextureSection(dataPath: String?, blocked: Boolean) {
     }
     if (replacePrompt && plan != null) ConfirmOverlay(
         title = "Replace ${plan.conflicts} conflicting textures?",
-        message = "Files at the reviewed official paths may include your own edits. They will move into a retained backup before replacement. user-customs and unrelated files stay untouched.\n\n${if (task.source != null) "Reads the complete selected Source ZIP." else if (plan.selected(true).size == plan.manifest.entries.size) "Downloads the complete Source ZIP because every official file is selected." else "Downloads ${plan.selected(true).size} selected files (${gib(plan.selected(true).sumOf { it.entry.bytes })} GiB)."}\n\n${plan.root.path}",
-        confirmLabel = "Back up & replace", idPrefix = "next-textures-replace",
-        onConfirm = { replacePrompt = false; start("install", replace = true) }, onDismiss = { replacePrompt = false },
+        message = "Files at the reviewed official paths may include your own edits. ${if (withoutBackup) "Outdated files will be overwritten. No backups will be kept after a successful update. Temporary rollback files are removed when installation completes." else "They will move into a retained backup before replacement."} user-customs and unrelated files stay untouched.\n\n${if (task.source != null) "Reads the complete selected Source ZIP." else if (plan.selected(true).size == plan.manifest.entries.size) "Downloads the complete Source ZIP because every official file is selected." else "Downloads ${plan.selected(true).size} selected files (${gib(plan.selected(true).sumOf { it.entry.bytes })} GiB)."}\n\n${plan.root.path}",
+        confirmLabel = if (withoutBackup) "Replace without backup" else "Back up & replace", idPrefix = "next-textures-replace",
+        onConfirm = { replacePrompt = false; start("install", replace = true, retainBackups = !withoutBackup) }, onDismiss = { replacePrompt = false },
     )
     message?.let { text -> NotifyOverlay(title = "Texture installation", message = text, idPrefix = "next-textures-error", onDismiss = { message = null }) }
 }
