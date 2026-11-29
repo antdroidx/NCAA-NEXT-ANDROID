@@ -1,5 +1,10 @@
 # ISO9660/UDF bridge — 0.3.2-phase3
 
+**User acceptance update, November 29:** the user reports that 0.3.2 worked after
+rebuilding. This confirms successful boot in the user's reported setup; device,
+renderer and gameplay duration were not supplied. It does not change the local
+AVD results below or constitute physical-device testing by the development agent.
+
 The user confirmed that a newly created 0.3.1 ISO falls back to the BIOS browser,
 while an ImgBurn-created image boots in the same application. This rules out
 reusing the old 0.3.0 image as the explanation for that report. The earlier fixes

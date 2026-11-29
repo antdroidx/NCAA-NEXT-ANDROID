@@ -504,3 +504,13 @@ The 90-second corrected-image AVD attempt loaded the ELF and presented startup
 frames but then stalled at 241 frames. Visual review still showed black output.
 Basic state/frame assertions passed; that does not satisfy actual-game acceptance.
 Do not mark the UDF correction as physical-device boot verified.
+
+## 2026-11-29 — user confirms UDF creator works; desktop extraction
+
+User reported "this worked" with 0.3.2 after the UDF correction. Record successful
+user-reported boot; device/model/renderer and gameplay duration remain unspecified.
+The agent's AVD black-screen result remains documented; no agent physical-device
+test is claimed. The user requested a separate desktop tool, named PS2-ISO-Builder,
+then clarified add/remove/replace editing of existing ISO contents. Independent
+source repository: https://github.com/antdroidx/PS2-ISO-Builder. The desktop code
+reuses the working ISO/UDF creator; Android emulator/native code is unchanged.
