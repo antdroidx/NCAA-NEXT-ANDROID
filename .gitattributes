@@ -1,0 +1,2 @@
+frontend/assets/*.tsv text eol=lf
+frontend/assets/*.json text eol=lf

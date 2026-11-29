@@ -82,6 +82,7 @@ object NextInstallation {
 
     /** Called only after the folder/adoption confirmation. Does not move or replace files. */
     fun adoptDataRoot(path: String) {
+        check(!NextTextureTasks.busy) { "Finish or cancel texture installation before changing its data folder." }
         check(!Runtime.nativeReady.value || Runtime.eState.value == com.armsx2.EmuState.STOPPED) { "Close the running game before changing its data folder." }
         require(writableDirectory(path)) { "The selected data folder is no longer writable." }
         val changed = path != Runtime.systemDirPosix()
@@ -102,6 +103,6 @@ object NextInstallation {
         return GameInfo(uri = uri, title = "NCAA NEXT 27", serial = SERIAL, extension = "ISO")
     }
 
-    fun ready(context: Context): Boolean = canReadIso(context) && dataAccessible(context) &&
+    fun ready(context: Context): Boolean = !NextTextureTasks.blocksLaunch() && canReadIso(context) && dataAccessible(context) &&
         Runtime.bios.value?.let { File(it).isFile && File(it).canRead() } == true
 }

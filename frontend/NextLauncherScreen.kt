@@ -71,7 +71,9 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var version by remember { mutableIntStateOf(0) }
-    var busy by remember { mutableStateOf(false) }
+    var localBusy by remember { mutableStateOf(false) }
+    val textureTask by NextTextureTasks.state.collectAsState()
+    val busy = localBusy || textureTask.busy
     var error by remember { mutableStateOf<String?>(null) }
     var isoCandidate by remember { mutableStateOf<Pair<Uri, String>?>(null) }
     var rootCandidate by remember { mutableStateOf<String?>(null) }
@@ -85,10 +87,10 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
         onDispose { lifecycle.removeObserver(observer) }
     }
     fun task(block: suspend () -> Unit) {
-        busy = true
+        localBusy = true
         scope.launch {
             try { block() } catch (e: Throwable) { error = e.message ?: "Selection failed. Please try again." }
-            finally { busy = false; version++ }
+            finally { localBusy = false; version++ }
         }
     }
     val isoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -118,7 +120,7 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
     val dataPath = Runtime.systemDirPosix()
     val biosName = Runtime.bios.value?.let { "Selected (${java.io.File(it).name.take(18)}...)" }
     val restartNeeded = Runtime.nativeReady.value && Runtime.currentInitDataRoot() != dataPath
-    val ready = remember(version, Runtime.systemDir.value, Runtime.bios.value) { NextInstallation.ready(context) }
+    val ready = remember(version, Runtime.systemDir.value, Runtime.bios.value, textureTask.busy) { NextInstallation.ready(context) }
 
     Surface(color = Color(0xFF09151B), contentColor = Color(0xFFEAF2F4)) {
         Column(
@@ -173,7 +175,8 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
                     Text("Supply your own BIOS. A small validated copy is kept by the app for reliable loading.", style = MaterialTheme.typography.bodySmall)
                 }
             }
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            NextTextureSection(dataPath = dataPath, blocked = localBusy || restartNeeded)
+            if (localBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (!ready && !busy) Text("Select a readable patched ISO, BIOS and writable data folder to continue.")
             if (restartNeeded) {
                 Text("The data folder changed. Restart to use the selected installation.")
@@ -218,7 +221,7 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
 }
 
 @Composable
-private fun NextButton(
+internal fun NextButton(
     onClick: () -> Unit,
     enabled: Boolean = true,
     modifier: Modifier = Modifier,

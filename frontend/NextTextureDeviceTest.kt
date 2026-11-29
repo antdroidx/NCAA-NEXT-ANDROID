@@ -1,0 +1,127 @@
+package com.armsx2.next
+
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/** Executes on Android's ZIP implementation and real filesystem, with tiny synthetic fixtures. */
+class NextTextureDeviceTest {
+    private val revision = "a".repeat(40)
+    private val bytes = "device fixture".toByteArray()
+    private fun manifest(): NextTextureManifest {
+        val digest = MessageDigest.getInstance("SHA-1").apply { update("blob ${bytes.size}\u0000".toByteArray()); update(bytes) }
+        return NextTextureManifest(revision, listOf(NextTextureEntry("team/a.png", bytes.size.toLong(), NextTextureManifest.hex(digest.digest()))))
+    }
+    private fun archive() = ByteArrayOutputStream().also { buffer -> ZipOutputStream(buffer).use {
+        it.putNextEntry(ZipEntry("ncaa-next-27-$revision/${NextTextureManifest.DESTINATION}/team/a.png"))
+        it.write(bytes); it.closeEntry()
+    } }.toByteArray()
+    private fun fixture(block: (File) -> Unit) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "next-device-test-${java.util.UUID.randomUUID()}").apply { mkdirs() }
+        try { block(root) } finally { root.deleteRecursively() }
+    }
+    private fun target(root: File) = File(root, "${NextTextureManifest.DESTINATION}/team/a.png")
+
+    @Test fun androidZipAndMoveInstallPreserveCustomFile() = fixture { root ->
+        val unrelated = File(root, "memcards/sentinel.ps2").apply { parentFile.mkdirs(); writeText("save") }
+        val installer = NextTextureInstaller()
+        installer.install(installer.plan(root, manifest(), {}, { false }), false, { archive().inputStream() }, {}, { false })
+        assertArrayEquals(bytes, target(root).readBytes()); assertEquals("save", unrelated.readText())
+        assertFalse(NextTextureInstaller.hasPending(root))
+    }
+
+    private class ProcessDeath : Error()
+    @Test fun androidRecoveryRestoresOriginalAfterInterruptedCommit() = fixture { root ->
+        target(root).apply { parentFile.mkdirs(); writeText("original") }
+        val installer = NextTextureInstaller(checkpoint = { if (it.startsWith("after-install:")) throw ProcessDeath() })
+        try { installer.install(installer.plan(root, manifest(), {}, { false }), true, { archive().inputStream() }, {}, { false }); fail("Expected simulated interruption") }
+        catch (_: ProcessDeath) { }
+        assertTrue(NextTextureInstaller.hasPending(root))
+        NextTextureInstaller().recover(root) {}
+        assertEquals("original", target(root).readText()); assertFalse(NextTextureInstaller.hasPending(root))
+    }
+
+    @Test fun bundledManifestIsCompleteAndMatchesPinnedDigest() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val manifest = NextTextureInstallService.loadManifest(context)
+        assertEquals(55640, manifest.entries.size)
+        assertEquals(22_645_515_010L, manifest.bytes)
+        assertEquals(NextTextureManifest.REVISION, manifest.revision)
+    }
+
+    @Test fun androidSymlinkCannotEscapeDataRoot() = fixture { root ->
+        val outside = File(root, "outside").apply { mkdirs() }
+        File(outside, "sentinel").writeText("keep")
+        val parent = target(root).parentFile
+        parent.parentFile.mkdirs()
+        java.nio.file.Files.createSymbolicLink(parent.toPath(), outside.toPath())
+        try {
+            NextTextureInstaller().plan(root, manifest(), {}, { false })
+            fail("Symlink should be rejected")
+        } catch (_: IllegalArgumentException) { }
+        assertEquals("keep", File(outside, "sentinel").readText())
+        java.nio.file.Files.delete(parent.toPath())
+    }
+
+    @Test fun androidZip64EntryCountIsSupported() = fixture { root ->
+        val buffer = ByteArrayOutputStream()
+        ZipOutputStream(buffer).use { output ->
+            repeat(66_000) { index ->
+                output.putNextEntry(ZipEntry("ncaa-next-27-$revision/dirs/$index/"))
+                output.closeEntry()
+            }
+            output.putNextEntry(ZipEntry("ncaa-next-27-$revision/${NextTextureManifest.DESTINATION}/team/a.png"))
+            output.write(bytes); output.closeEntry()
+        }
+        val installer = NextTextureInstaller()
+        installer.install(installer.plan(root, manifest(), {}, { false }), false, { buffer.toByteArray().inputStream() }, {}, { false })
+        assertArrayEquals(bytes, target(root).readBytes())
+    }
+
+    @Test fun foregroundServiceChecksAndInstallsWithoutChangingSaves() = fixture { root ->
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("appops set ${context.packageName} MANAGE_EXTERNAL_STORAGE allow")).use { it.readBytes() }
+        val activity = instrumentation.startActivitySync(android.content.Intent(context, com.armsx2.Main::class.java)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        instrumentation.waitForIdleSync()
+        val previousRoot = com.armsx2.runtime.MainActivityRuntime.systemDir.value
+        val previousState = NextTextureTasks.state.value
+        // Test-only reflection supplies a tiny manifest; no fixture override is shipped in the app.
+        val field = NextTextureInstallService::class.java.getDeclaredField("cachedManifest").apply { isAccessible = true }
+        val previousManifest = field.get(null)
+        val source = File(root, "source.zip").apply { writeBytes(archive()) }
+        val save = File(root, "memcards/sentinel.ps2").apply { parentFile.mkdirs(); writeText("save") }
+        val cache = File(root, "cache/texture-index-v1-aaaaaaaaaaaaaaaa.idx").apply { parentFile.mkdirs(); writeText("derived") }
+        try {
+            instrumentation.runOnMainSync { com.armsx2.runtime.MainActivityRuntime.systemDir.value = root.canonicalPath }
+            field.set(null, manifest())
+            NextTextureTasks.start(context, "check", android.net.Uri.fromFile(source).toString())
+            awaitTask()
+            assertNotNull(NextTextureTasks.state.value.plan)
+            NextTextureTasks.start(context, "install")
+            awaitTask()
+            assertArrayEquals(bytes, target(root).readBytes())
+            assertEquals("save", save.readText()); assertFalse(cache.exists())
+            assertFalse(NextTextureInstaller.hasPending(root))
+            assertTrue(NextTextureTasks.state.value.message.startsWith("Textures installed:"))
+        } finally {
+            if (NextTextureTasks.busy) { NextTextureTasks.cancel(context); awaitTask() }
+            field.set(null, previousManifest)
+            NextTextureTasks.state.value = previousState
+            instrumentation.runOnMainSync { com.armsx2.runtime.MainActivityRuntime.systemDir.value = previousRoot; activity.finish() }
+        }
+    }
+
+    private fun awaitTask() {
+        val deadline = System.currentTimeMillis() + 30_000
+        while (NextTextureTasks.busy && System.currentTimeMillis() < deadline) Thread.sleep(50)
+        assertFalse("Background task timed out: ${NextTextureTasks.state.value}", NextTextureTasks.busy)
+    }
+}

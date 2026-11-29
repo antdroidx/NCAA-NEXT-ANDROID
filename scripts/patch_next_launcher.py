@@ -16,11 +16,33 @@ def once(text, old, new):
 def patch():
     target = ROOT / 'java/com/armsx2/next'
     target.mkdir(parents=True, exist_ok=True)
-    for name in ('NextInstallation.kt', 'NextLauncherScreen.kt', 'NextBiosStore.kt'):
+    for name in ('NextInstallation.kt', 'NextLauncherScreen.kt', 'NextBiosStore.kt', 'NextTextureManifest.kt', 'NextTextureInstaller.kt', 'NextTextureInstallService.kt', 'NextTextureSection.kt'):
         shutil.copyfile(OVERLAY / 'frontend' / name, target / name)
     tests = Path('platforms/android/app/src/test/java/com/armsx2/next')
     tests.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(OVERLAY / 'frontend/NextInstallationTest.kt', tests / 'NextInstallationTest.kt')
+    for name in ('NextInstallationTest.kt', 'NextTextureInstallerTest.kt'):
+        shutil.copyfile(OVERLAY / 'frontend' / name, tests / name)
+    device_tests = Path('platforms/android/app/src/androidTest/java/com/armsx2/next')
+    device_tests.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(OVERLAY / 'frontend/NextTextureDeviceTest.kt', device_tests / 'NextTextureDeviceTest.kt')
+    inherited_test = Path('platforms/android/app/src/androidTest/java/com/armsx2/ExampleInstrumentedTest.kt')
+    inherited_source = once(inherited_test.read_text(), 'val defaults = Settings()', 'val defaults = Settings.fromJson(JSONObject())')
+    inherited_source = once(inherited_source, '            val changed = changedValue(serialized.get(key))', '''            // PINE belongs to the process, not a per-game override.
+            if (key == "pineEnabled" || key == "pineSlot") {
+                val merged = Settings.merge(defaults, JSONObject().put(key, changedValue(serialized.get(key))))
+                assertJsonValueEquals("global-only $key changed", serialized.get(key), merged.toJson().get(key))
+                assertTrue("global-only $key entered game diff", !Settings.diff(defaults, merged).has(key))
+                return@forEach
+            }
+            val changed = changedValue(serialized.get(key))''')
+    inherited_test.write_text(inherited_source)
+    optional_fixture = Path('platforms/android/app/src/androidTest/java/com/armsx2/TarZstdStreamInstrumentedTest.kt')
+    optional_fixture.write_text(once(optional_fixture.read_text(), '        val fixturePath = args.getString("fixturePath")!!', '''        org.junit.Assume.assumeTrue("Requires an explicitly supplied tar.zst fixture and manifest",
+            listOf("fixturePath", "manifestPath", "sha256", "decompressedSizeBytes", "fileCount").any { args.containsKey(it) })
+        val fixturePath = args.getString("fixturePath")!!'''))
+    assets = ROOT / 'assets'
+    for source in (OVERLAY / 'frontend/assets').iterdir():
+        shutil.copyfile(source, assets / source.name)
     p = ROOT / 'java/com/armsx2/navigation/AppNavigation.kt'
     p.write_text(once(p.read_text(), 'AppRoute.Home -> HomeScreen(',
                      'AppRoute.Home -> com.armsx2.next.NextHomeScreen('))
@@ -60,6 +82,19 @@ def patch():
              'if (!dst.exists()) copyFileViaTemp(f, dst)')
     s = once(s, '                        MainActivity.copyFile(p_context, srcPath, destPath)',
              '                        if (!File(destPath).exists()) MainActivity.copyFile(p_context, srcPath, destPath)')
+    s = once(s, '        fun isVmStopInProgress(): Boolean = vmStopInProgress', '''        fun isVmStopInProgress(): Boolean = vmStopInProgress
+        fun textureInstallAllowed(): Boolean = synchronized(vmLifecycleLock) {
+            !vmRunLoopActive && !vmStopInProgress && eState.value != EmuState.RUNNING && eState.value != EmuState.PAUSED
+        }''')
+    for signature in ('        fun launchGame(uri: String, info: GameInfo? = null, external: Boolean = false) {',
+                      '        fun startBios() {'):
+        s = once(s, signature, signature + '''
+            if (com.armsx2.next.NextTextureTasks.blocksLaunch()) {
+                instance?.runOnUiThread {
+                    android.widget.Toast.makeText(instance, "Finish texture installation or recovery before launching.", android.widget.Toast.LENGTH_LONG).show()
+                }
+                return
+            }''')
     p.write_text(s)
     p = ROOT / 'java/com/armsx2/config/ConfigStore.kt'
     s = p.read_text()
@@ -88,6 +123,20 @@ def patch():
     s = once(s, 'buildConfigField("boolean", "IN_APP_UPDATER", "true")',
              'buildConfigField("boolean", "IN_APP_UPDATER", "false")')
     p.write_text(s)
+    manifest_path = ROOT / 'AndroidManifest.xml'
+    manifest = ET.parse(manifest_path)
+    android = '{http://schemas.android.com/apk/res/android}'
+    tools = '{http://schemas.android.com/tools}'
+    for node in manifest.getroot().findall('uses-permission'):
+        if node.get(android + 'name') == 'android.permission.FOREGROUND_SERVICE':
+            node.attrib.pop(tools + 'node', None)
+    for name in ('FOREGROUND_SERVICE_DATA_SYNC', 'WAKE_LOCK', 'POST_NOTIFICATIONS'):
+        manifest.getroot().insert(0, ET.Element('uses-permission', {android + 'name': 'android.permission.' + name}))
+    ET.SubElement(manifest.getroot().find('application'), 'service', {
+        android + 'name': 'com.armsx2.next.NextTextureInstallService', android + 'exported': 'false',
+        android + 'foregroundServiceType': 'dataSync', android + 'stopWithTask': 'false',
+    })
+    manifest.write(manifest_path, encoding='utf-8', xml_declaration=True)
     # Do not ship a manual update path to the original ARMSX2 package either.
     shutil.copyfile('platforms/android/app/src/play/java/com/armsx2/update/UpdaterEntry.kt',
                     'platforms/android/app/src/github/java/com/armsx2/update/UpdaterEntry.kt')
