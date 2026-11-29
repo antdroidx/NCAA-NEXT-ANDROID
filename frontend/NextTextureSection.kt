@@ -63,7 +63,7 @@ fun NextTextureSection(dataPath: String?, blocked: Boolean) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("NEXT 27 TEXTURES", style = MaterialTheme.typography.labelLarge)
-            Text("Official v17.1 Source ZIP • 55,640 textures • 21.1 GiB unpacked")
+            Text("Official v17.1 • 55,640 textures • 21.1 GiB full pack")
             Text(summary, style = MaterialTheme.typography.bodySmall)
             if (task.busy) {
                 Text(task.progress.phase)
@@ -81,6 +81,10 @@ fun NextTextureSection(dataPath: String?, blocked: Boolean) {
                 if (plan != null) {
                     Text("${plan.added} missing • ${plan.conflicts} conflicting • ${plan.identical} already match")
                     Text("Source: ${if (task.source == null) "Official GitHub v17.1" else "Selected Source ZIP"}")
+                    Text(if (task.source != null) "Reads and verifies the complete selected ZIP; stages only selected files."
+                        else if (plan.added == plan.manifest.entries.size) "New installation: downloads the complete Source ZIP."
+                        else "Downloads only ${plan.added} missing files (${gib(plan.selected(false).sumOf { it.entry.bytes })} GiB); matching and conflicting files are not downloaded.",
+                        style = MaterialTheme.typography.bodySmall)
                     Text("Free: ${gib(plan.root.usableSpace)} GiB. Staging needs ${gib(plan.needed(false))} GiB with existing files kept.", style = MaterialTheme.typography.bodySmall)
                     if (plan.conflicts > 0) Text(plan.changes.filter { it.oldBlob != null }.take(4).joinToString("\n") { it.entry.path },
                         style = MaterialTheme.typography.bodySmall, maxLines = 5, overflow = TextOverflow.Ellipsis)
@@ -111,12 +115,12 @@ fun NextTextureSection(dataPath: String?, blocked: Boolean) {
                     }
                 }, enabled = !blocked && !task.busy && !pending) { Text("Enable textures for NCAA NEXT") }
             }
-            Text("Existing files are kept by default; user-customs and hidden folders are always protected. The ZIP streams into staging without an archive copy. Keep Load texture replacements enabled in emulator settings to use the pack.", style = MaterialTheme.typography.bodySmall)
+            Text("Existing files are kept by default; user-customs and hidden folders are always protected. Repairs download selected files directly. New installations stream the full ZIP without an archive copy. Keep Load texture replacements enabled in emulator settings to use the pack.", style = MaterialTheme.typography.bodySmall)
         }
     }
     if (replacePrompt && plan != null) ConfirmOverlay(
         title = "Replace ${plan.conflicts} conflicting textures?",
-        message = "Files at the reviewed official paths may include your own edits. They will move into a retained backup before replacement. user-customs and unrelated files stay untouched.\n\n${plan.root.path}",
+        message = "Files at the reviewed official paths may include your own edits. They will move into a retained backup before replacement. user-customs and unrelated files stay untouched.\n\n${if (task.source != null) "Reads the complete selected Source ZIP." else if (plan.selected(true).size == plan.manifest.entries.size) "Downloads the complete Source ZIP because every official file is selected." else "Downloads ${plan.selected(true).size} selected files (${gib(plan.selected(true).sumOf { it.entry.bytes })} GiB)."}\n\n${plan.root.path}",
         confirmLabel = "Back up & replace", idPrefix = "next-textures-replace",
         onConfirm = { replacePrompt = false; start("install", replace = true) }, onDismiss = { replacePrompt = false },
     )

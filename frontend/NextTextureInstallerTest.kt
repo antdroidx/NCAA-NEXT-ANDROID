@@ -42,6 +42,68 @@ class NextTextureInstallerTest {
         assertFalse(File(result.backup, "staged").exists())
     }
 
+    @Test fun selectiveRepairRequestsOnly204MissingAndKeepsFiveConflicts() = fixture { root ->
+        val bytes = "texture".toByteArray()
+        val entries = (0 until 55640).map { NextTextureEntry("team/$it.png", bytes.size.toLong(), blob(bytes)) }
+        val changes = entries.take(209).mapIndexed { i, entry ->
+            NextTextureInstaller.Change(entry, if (i < 204) null else blob("custom".toByteArray()))
+        }
+        entries.subList(204, 209).forEach { put(root, it.path, "custom") }
+        val p = NextTextureInstaller.Plan(root.canonicalFile, NextTextureManifest(revision, entries), changes, 55431)
+        val requested = ArrayList<String>()
+        val progress = ArrayList<NextTextureInstaller.Progress>()
+        val result = NextTextureInstaller().installFiles(p, false, { requested += it.path; bytes.inputStream() }, progress::add, { false })
+        assertEquals(entries.take(204).map { it.path }, requested)
+        assertEquals(204, result.added); assertEquals(5, result.preserved)
+        assertTrue(progress.filter { it.phase == "Downloading selected textures" }.all { it.total == 204L })
+        entries.subList(204, 209).forEach { assertEquals("custom", target(root, it.path).readText()) }
+        assertFalse(target(root, entries[209].path).exists())
+    }
+
+    @Test fun selectiveRepairBacksUpOnlyApprovedConflicts() = fixture { root ->
+        put(root, "team/a.png", "custom edit")
+        val requested = ArrayList<String>()
+        val result = NextTextureInstaller().installFiles(plan(root), true,
+            { requested += it.path; images.getValue(it.path).inputStream() }, {}, { false })
+        assertEquals(images.keys.toList(), requested)
+        assertEquals("custom edit", File(result.backup, "backup/team/a.png").readText())
+        assertEquals(1, result.replaced)
+    }
+
+    @Test fun selectiveFailureNeverCommitsEarlierDownloads() = fixture { root ->
+        val installer = NextTextureInstaller()
+        assertThrows(IOException::class.java) {
+            installer.installFiles(plan(root), false, {
+                if (it.path == "team/b.dds") throw IOException("Network interrupted")
+                images.getValue(it.path).inputStream()
+            }, {}, { false })
+        }
+        assertFalse(target(root, "team/a.png").exists()); assertFalse(NextTextureInstaller.hasPending(root))
+    }
+
+    @Test fun selectiveRejectsWrongHashTruncationAndExcessBytes() = fixture { root ->
+        for (bytes in listOf("tampered A".toByteArray(), byteArrayOf(1), ByteArray(100))) {
+            assertThrows(IllegalArgumentException::class.java) {
+                NextTextureInstaller().installFiles(plan(root), false, { bytes.inputStream() }, {}, { false })
+            }
+            assertFalse(target(root, "team/a.png").exists()); assertFalse(NextTextureInstaller.hasPending(root))
+        }
+    }
+
+    @Test fun selectiveCancellationStopsRequestsAndKeepsLiveFiles() = fixture { root ->
+        var stop = false
+        assertThrows(InterruptedIOException::class.java) {
+            NextTextureInstaller().installFiles(plan(root), false, { stop = true; images.getValue(it.path).inputStream() }, {}, { stop })
+        }
+        assertFalse(target(root, "team/a.png").exists()); assertFalse(NextTextureInstaller.hasPending(root))
+    }
+
+    @Test fun pinnedFileUrlsEncodeSpacesUnicodeAndPercent() {
+        val entry = NextTextureEntry("team/A #é%.png", 1, "a".repeat(40))
+        assertEquals("https://raw.githubusercontent.com/ncaanext/ncaa-next-27/$revision/${NextTextureManifest.DESTINATION}/team/A%20%23%C3%A9%25.png",
+            NextTextureManifest.fileUrl(revision, entry))
+    }
+
     @Test fun defaultPreservesCollisionsCustomsSavesAndSettings() = fixture { root ->
         val custom = put(root, "team/a.png", "custom edit")
         val user = put(root, "user-customs/my.png", "private custom")

@@ -5,6 +5,11 @@ Application ID: `org.ncaanext.android`. It installs alongside ARMSX2 Extended.
 Phase 1 targets existing **NEXT 27 v17.1** installations on ARM64 Android 8+.
 Physical-device gameplay acceptance remains pending.
 
+Version 0.2.1 adds selective texture repair and an optional **Setup guide**.
+Partial network installs download only missing/approved files; fresh full installs
+use the complete Source ZIP. See [Phase 3/4 development](PHASE3_4_DEVELOPMENT.md)
+for ISO audit findings and the next implementation steps.
+
 ## Setup
 
 1. Install the development APK from the build artifact.

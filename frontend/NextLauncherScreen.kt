@@ -77,6 +77,7 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
     var error by remember { mutableStateOf<String?>(null) }
     var isoCandidate by remember { mutableStateOf<Pair<Uri, String>?>(null) }
     var rootCandidate by remember { mutableStateOf<String?>(null) }
+    var showSetupGuide by rememberSaveable { mutableStateOf(false) }
     // Recheck permission and media after returning from Android settings or the picker.
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
@@ -131,6 +132,21 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
             Text("27  /  ANDROID", fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Text("Your team. Your dynasty.", style = MaterialTheme.typography.headlineSmall)
             Text("Play your existing NEXT 27 v17.1 installation with the ARMSX2 Extended engine.")
+            NextButton(onClick = { showSetupGuide = !showSetupGuide }) {
+                Text(if (showSetupGuide) "Hide setup guide" else "Setup guide")
+            }
+            if (showSetupGuide) Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("GET READY TO PLAY", style = MaterialTheme.typography.labelLarge)
+                    Text("1. Data folder: ${dataPath ?: "Choose shared storage or an SD card below. Import an existing installation to use its files in place."}")
+                    Text("2. Patched game: ${isoName ?: "Select your already patched NEXT 27 v17.1 ISO in GAME DAY."}")
+                    Text("3. BIOS: ${biosName ?: "Select your own PS2 BIOS in YOUR INSTALLATION."}")
+                    Text("4. Textures: optional for launching. Check your existing folder or install official textures below.")
+                    Text(if (ready) "Required files are accessible. You can play or open the full emulator settings."
+                        else "Complete the required selections below. Existing game images and installation folders are used in place.")
+                    Text("Emulator performance and controller settings remain fully adjustable.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("GAME DAY", style = MaterialTheme.typography.labelLarge)

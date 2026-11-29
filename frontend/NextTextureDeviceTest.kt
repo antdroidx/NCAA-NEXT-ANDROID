@@ -125,6 +125,40 @@ class NextTextureDeviceTest {
         assertFalse("Background task timed out: ${NextTextureTasks.state.value}", NextTextureTasks.busy)
     }
 
+    @Test fun selectiveServiceDownloadsOneOfficialFileAndPreservesConflict() = fixture { root ->
+        org.junit.Assume.assumeTrue("Explicit live GitHub test", InstrumentationRegistry.getArguments().getString("liveGitHub") == "true")
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("appops set ${context.packageName} MANAGE_EXTERNAL_STORAGE allow")).use { it.readBytes() }
+        val activity = instrumentation.startActivitySync(android.content.Intent(context, com.armsx2.Main::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        instrumentation.waitForIdleSync()
+        val previousRoot = com.armsx2.runtime.MainActivityRuntime.systemDir.value
+        val previousState = NextTextureTasks.state.value
+        val field = NextTextureInstallService::class.java.getDeclaredField("cachedManifest").apply { isAccessible = true }
+        val previousManifest = field.get(null)
+        val official = NextTextureInstallService.loadManifest(context).entries.first { it.bytes < 200_000 }
+        val conflict = File(root, "${NextTextureManifest.DESTINATION}/selective-test/preserve.png").apply { parentFile.mkdirs(); writeText("custom") }
+        val digest = NextTextureManifest.hex(MessageDigest.getInstance("SHA-1").apply { update("blob 8\u0000official".toByteArray()) }.digest())
+        try {
+            instrumentation.runOnMainSync { com.armsx2.runtime.MainActivityRuntime.systemDir.value = root.canonicalPath }
+            field.set(null, NextTextureManifest(NextTextureManifest.REVISION, listOf(official, NextTextureEntry("selective-test/preserve.png", 8, digest))))
+            NextTextureTasks.start(context, "check"); awaitTask()
+            assertEquals(1, NextTextureTasks.state.value.plan!!.added)
+            assertEquals(1, NextTextureTasks.state.value.plan!!.conflicts)
+            NextTextureTasks.start(context, "install"); awaitTask()
+            val installed = File(root, "${NextTextureManifest.DESTINATION}/${official.path}")
+            assertTrue(NextTextureTasks.state.value.message, installed.isFile)
+            assertEquals(official.bytes, installed.length())
+            assertEquals(official.blob, NextTextureManifest.blobHash(installed))
+            assertEquals("custom", conflict.readText())
+            assertTrue(NextTextureTasks.state.value.message, NextTextureTasks.state.value.message.startsWith("Textures installed: 1 added, 0 replaced, 1 local files kept."))
+        } finally {
+            if (NextTextureTasks.busy) { NextTextureTasks.cancel(context); awaitTask() }
+            field.set(null, previousManifest); NextTextureTasks.state.value = previousState
+            instrumentation.runOnMainSync { com.armsx2.runtime.MainActivityRuntime.systemDir.value = previousRoot; activity.finish() }
+        }
+    }
+
     @Test fun renderAdaptiveShieldIconPreview() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val icon = context.applicationInfo.loadIcon(context.packageManager)

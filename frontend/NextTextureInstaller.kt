@@ -48,7 +48,43 @@ class NextTextureInstaller(private val checkpoint: (String) -> Unit = {}, privat
     }
 
     fun install(plan: Plan, replace: Boolean, source: () -> InputStream,
-                progress: (Progress) -> Unit, cancelled: () -> Boolean): Result = locked(plan.root) { metadata ->
+                progress: (Progress) -> Unit, cancelled: () -> Boolean): Result = installStaged(plan, replace, progress, cancelled) { selected, stage ->
+        source().use { input -> extract(input, plan.manifest, selected, stage, progress, cancelled) }
+    }
+
+    /** Fetch only reviewed changes; reuse exactly the same journal/commit/recovery as ZIP installs. */
+    fun installFiles(plan: Plan, replace: Boolean, source: (NextTextureEntry) -> InputStream,
+                     progress: (Progress) -> Unit, cancelled: () -> Boolean): Result = installStaged(plan, replace, progress, cancelled) { selected, stage ->
+        val buffer = ByteArray(256 * 1024)
+        for ((index, change) in selected.withIndex()) {
+            cancel(cancelled)
+            val entry = change.entry
+            progress(Progress("Downloading selected textures", index.toLong(), selected.size.toLong(), entry.path))
+            val dest = safe(stage, entry.path)
+            check(dest.parentFile.mkdirs() || dest.parentFile.isDirectory)
+            val digest = MessageDigest.getInstance("SHA-1").apply { update("blob ${entry.bytes}\u0000".toByteArray()) }
+            var size = 0L
+            source(entry).use { input ->
+                FileOutputStream(dest).use { output ->
+                    while (true) {
+                        cancel(cancelled)
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        size += n
+                        require(size <= entry.bytes) { "Texture exceeds expected size: ${entry.path}" }
+                        digest.update(buffer, 0, n); output.write(buffer, 0, n)
+                    }
+                }
+            }
+            require(size == entry.bytes && NextTextureManifest.hex(digest.digest()) == entry.blob) {
+                "Texture integrity check failed: ${entry.path}"
+            }
+            progress(Progress("Downloading selected textures", (index + 1).toLong(), selected.size.toLong(), entry.path))
+        }
+    }
+
+    private fun installStaged(plan: Plan, replace: Boolean, progress: (Progress) -> Unit,
+                              cancelled: () -> Boolean, stageFiles: (List<Change>, File) -> Unit): Result = locked(plan.root) { metadata ->
         check(!hasPending(plan.root)) { "Recover the interrupted texture installation first." }
         val selected = plan.selected(replace)
         require(selected.isNotEmpty()) { "No missing textures to install with this choice." }
@@ -60,7 +96,7 @@ class NextTextureInstaller(private val checkpoint: (String) -> Unit = {}, privat
             "added" to plan.added.toString(), "replaced" to (if (replace) plan.conflicts else 0).toString(),
             "preserved" to (if (replace) 0 else plan.conflicts).toString()))
         try {
-            source().use { input -> extract(input, plan.manifest, selected, stage, progress, cancelled) }
+            stageFiles(selected, stage)
             cancel(cancelled)
             // Persist the complete write-ahead plan once, before ANY destination change.
             // Recovery uses the staged-file/backup locations to determine which moves occurred.

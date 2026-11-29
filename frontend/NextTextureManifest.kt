@@ -29,6 +29,14 @@ class NextTextureManifest(val revision: String, val entries: List<NextTextureEnt
         const val MANIFEST_SHA256 = "4389ca8ea429164c55844134852da0a1739381acd4d0f57cf012bb54af73e17b"
         const val DESTINATION = "textures/SLUS-21214/replacements"
 
+        fun fileUrl(revision: String, entry: NextTextureEntry): String {
+            require(revision.matches(Regex("[0-9a-f]{40}")) && validPath(entry.path))
+            val path = "$DESTINATION/${entry.path}".split('/').joinToString("/") {
+                java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20")
+            }
+            return "https://raw.githubusercontent.com/ncaanext/ncaa-next-27/$revision/$path"
+        }
+
         fun validPath(path: String): Boolean = path.isNotEmpty() &&
             TextureArchivePath.validateTarPath(path) == path &&
             path.none { it in "\\:\u0000\t\r\n" } &&

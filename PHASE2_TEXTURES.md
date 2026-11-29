@@ -117,9 +117,9 @@ Windows Git are not Android components.
 
 | Strategy | Storage/network implications | Android implications |
 | --- | --- | --- |
-| Source ZIP merge, implemented | No persistent ZIP or Git object store; stages only needed files, transfers the whole snapshot | Reuses Java streaming ZIP, existing HTTPS/path helpers and native directory access |
+| Source ZIP merge, implemented for full installations/local archives | No persistent ZIP or Git object store; stages only needed files, transfers the whole snapshot | Reuses Java streaming ZIP, existing HTTPS/path helpers and native directory access |
 | Native Git or JGit checkout | Keeps a working tree plus object/index data; shallow/filter/sparse options reduce history but do not eliminate current-image object storage | Adds Git integration, pack/index memory, cleanup and conflict semantics; must benchmark on actual SD storage |
-| Pinned manifest plus changed-file downloads | Can transfer/stage only changed files and preserve locally changed hashes | Closest reuse of this inventory/journal; needs remote signed/versioned manifests, retry/batching and complete-tree fallback |
+| Pinned manifest plus selected-file downloads, implemented in 0.2.1 repairs | Transfers/stages only missing or explicitly approved conflicting files; no Git store | Reuses bundled pinned manifest and transaction journal; failures stop without full-archive fallback |
 
 Measured audit inputs: 55,640 tracked official images totaling 21.1 GiB; GitHub's
 repository metadata reported `size=11007353` KiB (about 10.5 GiB). The latter is
@@ -136,9 +136,24 @@ The app icon uses the supplied shield PNG without altering its pixels. Android
 XML applies safe-zone padding, a dark background and adaptive mask; a monochrome
 shield fallback supports themed icons. The original file remains unchanged.
 
-Version `0.2.0-phase2` / code `2` updates the Phase 1 package. The same standalone
+Version `0.2.1-phase2` / code `3` updates the Phase 1 and Phase 2 packages. The same standalone
 development certificate is retained in an encrypted repository secret and a
 local backup. CI fails when the expected key is unavailable or its certificate
 differs; branch cache eviction no longer silently changes update identity.
 The original emulator's production key is not used. These remain development
 APKs, and production distribution still needs its own signing policy.
+
+## Selective repair correction (0.2.1)
+
+The 0.2.0 network source always streamed the complete archive, even when preflight
+selected only 204 missing files. Staging was selective, but bandwidth/CPU were not.
+For a partial network installation, 0.2.1 opens only selected paths from
+raw.githubusercontent.com at the inventory's exact commit. Each response is bounded
+by the expected length and verified against its Git blob hash before any live move.
+Default repairs never request matching files or conflicting files. Approved conflicts
+reuse backup/rollback semantics. All selected downloads must finish before commit.
+Progress counts selected files; transfer choice and size are disclosed before starting.
+When every official file is selected, the full archive remains more efficient than
+55,640 HTTP requests. User-selected ZIPs still require a complete local archive scan.
+There is no silent fallback from direct downloads to the full archive. Network errors
+discard this attempt's staging; resuming incomplete downloads is not yet implemented.

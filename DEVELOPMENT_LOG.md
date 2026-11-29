@@ -372,3 +372,37 @@ all 14 native libraries still match RC4. Final signed update installed successfu
 preserving selected shared root and custom sentinel. Version footer is corrected
 to 0.2.0-phase2. Deliverables are under ignored out/phase2. This final log update
 changes documentation only; full-pack and physical-device acceptance remain open.
+
+## November 28, 2026 — selective repair and Phase 3/4 start
+
+User reported 204 missing, 5 conflicting, 55,431 matching textures and a transfer
+that appeared to process the entire pack. Confirmed 0.2.0 only selected staging;
+the network path still downloaded and verified the full Source ZIP. Added pinned
+raw individual-file downloads for partial installs, selected-file progress and
+explicit transfer disclosure. Default repairs never request conflicts/matches;
+every selected response is length/hash checked before the existing journaled
+commit. Full-set installs retain the ZIP path. No archive fallback on network
+failure. Original saves/settings/protected custom paths retain existing safeguards.
+
+New regression reproduces the exact 204/5/55431 plan and verifies only 204 requests;
+also covers approved backups, hash/truncation/oversize rejection, interruption,
+cancellation and URL escaping. Local JVM: 75 passed, 1 symlink privilege skip.
+Android API 36 emulator: 22 passed, 1 optional external-fixture skip. This includes
+a live GitHub foreground-service selective repair: one official image downloaded
+and verified, conflicting local file preserved. Python: 16 passed, 2 host-C++ skips.
+
+Phase 3 started with verified v17.1 installer audit and a read-only ISO9660 comparison
+tool. Supplied original: 364 files; NEXT27.ISO: 85, 20 changed contents, 279 removed,
+all retained files relocated. Official installer is overlay/rebuild, not binary diff.
+17 of 22 mod files match the example; five differ including executable, so the
+example is not a canonical v17.1 output. Original images remain untouched and
+unbundled. Phase 4 starts with an optional launcher setup checklist. Full creation,
+automated wizard, measured SoC profiles and update channels remain open, detailed
+in PHASE3_4_DEVELOPMENT.md. No physical-device test or full-pack install claimed.
+
+Final 0.2.1 local signed release built in 85 seconds; SHA-256
+56f94efbb354978e81a6299ef90f0cc2549461148fcfa968a7fcc68db2f18251.
+APK/DEX/inventory, signing and alignment checks passed with all 14 native hashes
+unchanged. Update installed over 0.2.0, retained shared root/custom sentinel;
+setup guide verified in release UI. Detailed evidence and limitations:
+PHASE2_SELECTIVE_REPAIR_RESULTS.md. No new Actions run claimed for this local APK.

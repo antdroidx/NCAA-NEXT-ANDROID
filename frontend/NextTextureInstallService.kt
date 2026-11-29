@@ -126,17 +126,20 @@ class NextTextureInstallService : Service() {
         val plan = previous.plan ?: error("Check the installation again before downloading.")
         check(plan.root.canonicalPath == root.path) { "The data folder changed. Check the installation again." }
         val source = previous.source
-        val result = installer.install(plan, intent.getBooleanExtra("replace", false), {
+        val replace = intent.getBooleanExtra("replace", false)
+        val result = if (source == null && plan.selected(replace).size < plan.manifest.entries.size) {
+            installer.installFiles(plan, replace, { entry ->
+                check(!cancelled.get()) { "Cancelled" }
+                val conn = openGitHub(NextTextureManifest.fileUrl(plan.manifest.revision, entry))
+                val input = try { conn.inputStream } catch (error: Exception) { conn.disconnect(); throw error }
+                object : java.io.FilterInputStream(input) {
+                    override fun close() { try { super.close() } finally { conn.disconnect(); if (connection === conn) connection = null } }
+                }
+            }, ::update, cancelled::get)
+        } else installer.install(plan, replace, {
             if (source == null) {
-                update(NextTextureInstaller.Progress("Connecting to GitHub"))
-                val conn = TextureCatalog.RedirectingHttps.open(NextTextureManifest.ARCHIVE_URL, 20_000, 30_000, "NCAA_NEXT_TEXTURES") {
-                    requestMethod = "GET"
-                    setRequestProperty("User-Agent", "NCAA-NEXT-Android/${com.armsx2.BuildConfig.VERSION_NAME}")
-                    setRequestProperty("Accept-Encoding", "identity")
-                } ?: throw IOException("Could not connect to GitHub. Check your connection and retry.")
-                connection = conn
-                check(conn.responseCode == HttpURLConnection.HTTP_OK) { "GitHub returned HTTP ${conn.responseCode}." }
-                update(NextTextureInstaller.Progress("Downloading / verifying textures", 0, plan.manifest.entries.size.toLong()))
+                update(NextTextureInstaller.Progress("Downloading full Source ZIP for new installation"))
+                val conn = openGitHub(NextTextureManifest.ARCHIVE_URL)
                 conn.inputStream
             } else {
                 update(NextTextureInstaller.Progress("Reading / verifying Source ZIP", 0, plan.manifest.entries.size.toLong()))
@@ -151,6 +154,20 @@ class NextTextureInstallService : Service() {
         NextTextureTasks.state.value = NextTextureTasks.State(busy = true, message =
             "Textures installed: ${result.added} added, ${result.replaced} replaced, ${result.preserved} local files kept.\n" +
             (if (result.replaced > 0) "Backups retained at ${result.backup.path}/backup." else "Existing textures were preserved.") + if (stale) "\nRefresh the texture index in emulator settings before playing." else "\nRestart the game to use the new textures.")
+    }
+
+    private fun openGitHub(url: String): HttpURLConnection {
+        val conn = TextureCatalog.RedirectingHttps.open(url, 20_000, 30_000, "NCAA_NEXT_TEXTURES") {
+            requestMethod = "GET"
+            setRequestProperty("User-Agent", "NCAA-NEXT-Android/${com.armsx2.BuildConfig.VERSION_NAME}")
+            setRequestProperty("Accept-Encoding", "identity")
+        } ?: throw IOException("Could not connect to GitHub. Check your connection and retry.")
+        connection = conn
+        try {
+            check(!cancelled.get()) { "Cancelled" }
+            check(conn.responseCode == HttpURLConnection.HTTP_OK) { "GitHub returned HTTP ${conn.responseCode}. Retry later; no archive fallback was started." }
+            return conn
+        } catch (error: Exception) { conn.disconnect(); throw error }
     }
 
     private fun update(progress: NextTextureInstaller.Progress) {

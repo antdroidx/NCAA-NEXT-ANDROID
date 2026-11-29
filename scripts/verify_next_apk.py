@@ -14,7 +14,7 @@ tools = Path(sys.argv[2]).resolve()
 suffix = '.exe' if sys.platform == 'win32' else ''
 manifest = subprocess.run([str(tools / ('aapt' + suffix)), 'dump', 'badging', str(apk)],
                           capture_output=True, text=True, check=True).stdout
-for expected in ("name='org.ncaanext.android'", "versionCode='2'", "versionName='0.2.0-phase2'",
+for expected in ("name='org.ncaanext.android'", "versionCode='3'", "versionName='0.2.1-phase2'",
                  "application-label:'NCAA NEXT'", "launchable-activity: name='com.armsx2.BootSplashActivity'"):
     assert expected in manifest, expected
 assert 'application-debuggable' not in manifest
