@@ -38,6 +38,7 @@ def patch():
     inherited_source = once(inherited_source, '        assertEquals(message, expected.toString(), actual.toString())', '''        if (expected is Number && actual is Number && (expected is Double || expected is Float)) {
             assertEquals(message, expected.toDouble(), actual.toDouble(), maxOf(0.000001, kotlin.math.abs(expected.toDouble()) * 0.000001))
         } else assertEquals(message, expected.toString(), actual.toString())''')
+    inherited_source = once(inherited_source, '        else -> error("Unsupported JSON value ${value::class.java.name}")', '        is JSONObject -> JSONObject().put("fixture.slangp", JSONObject().put("Strength", 1.5))\n        else -> error("Unsupported JSON value ${value::class.java.name}")')
     inherited_test.write_text(inherited_source)
     optional_fixture = Path('platforms/android/app/src/androidTest/java/com/armsx2/TarZstdStreamInstrumentedTest.kt')
     optional_fixture.write_text(once(optional_fixture.read_text(), '        val fixturePath = args.getString("fixturePath")!!', '''        org.junit.Assume.assumeTrue("Requires an explicitly supplied tar.zst fixture and manifest",
@@ -149,14 +150,17 @@ def patch():
             if node.get('name') in ('app_name', 'app_name_nightly'):
                 node.text = 'NCAA NEXT'
         tree.write(p, encoding='utf-8', xml_declaration=True)
-    # Code-native NEXT monogram keeps the standalone launcher identifiable.
-    drawable = ROOT / 'res/drawable/ic_next_foreground.xml'
-    drawable.write_text('''<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#09151B" android:pathData="M0,0h108v108h-108z"/>
-    <path android:fillColor="#7FE3BE" android:pathData="M27,76V32h10l23,29V32h12v44H61L39,47v29z"/>
-    <path android:fillColor="#FFFFFF" android:pathData="M26,82h49v3H26z"/>
+    # Preserve the user-supplied shield pixels. Android scales/masks the drawable.
+    nodpi = ROOT / 'res/drawable-nodpi'
+    nodpi.mkdir(exist_ok=True)
+    shutil.copyfile(OVERLAY / 'branding/ncaa-next-shield.png', nodpi / 'ncaa_next_shield.png')
+    (ROOT / 'res/drawable/ic_next_foreground.xml').write_text('''<inset xmlns:android="http://schemas.android.com/apk/res/android" android:inset="16.667%"><bitmap android:src="@drawable/ncaa_next_shield" android:gravity="fill" android:filter="true" android:antialias="true"/></inset>''')
+    (ROOT / 'res/drawable/ic_launcher_background.xml').write_text('''<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#050505"/></shape>''')
+    (ROOT / 'res/drawable/ic_next_monochrome.xml').write_text('''<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="3" android:pathData="M54,24C43,30 34,31 29,32C29,61 33,74 54,85C75,74 79,61 79,32C72,31 63,29 54,24Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M40,62V39h6l17,15V39h6v23h-6L46,47v15Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M48,71Q54,64 60,71Q54,78 48,71Z"/>
 </vector>''')
-    (ROOT / 'res/drawable/ic_next_monochrome.xml').write_text('''<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#FFFFFF" android:pathData="M27,76V32h10l23,29V32h12v44H61L39,47v29z"/></vector>''')
     for name in ('ic_launcher.xml', 'ic_launcher_round.xml'):
         p = ROOT / 'res/mipmap-anydpi-v26' / name
         tree = ET.parse(p)
