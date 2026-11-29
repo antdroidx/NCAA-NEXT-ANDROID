@@ -90,8 +90,9 @@ migration from selecting a shared folder.
 ## Build and updates
 
 Keep the pinned core and existing ccache restore keys. Cache Gradle downloads and
-preserve local build directories for incremental work. Development builds use an
-explicit cached development key and record the actual signer. Production still
+preserve local build directories for incremental work. Development builds restore an
+explicit retained development key from an encrypted repository secret, pin its
+certificate and record the actual signer. Production still
 requires configured encrypted secrets; development APKs are not production releases.
 Retain Settings bytecode and packaged DEX audits.
 

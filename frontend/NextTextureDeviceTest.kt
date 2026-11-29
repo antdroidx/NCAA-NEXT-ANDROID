@@ -124,4 +124,17 @@ class NextTextureDeviceTest {
         while (NextTextureTasks.busy && System.currentTimeMillis() < deadline) Thread.sleep(50)
         assertFalse("Background task timed out: ${NextTextureTasks.state.value}", NextTextureTasks.busy)
     }
+
+    @Test fun renderAdaptiveShieldIconPreview() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val icon = context.applicationInfo.loadIcon(context.packageManager)
+        assertTrue(icon is android.graphics.drawable.AdaptiveIconDrawable)
+        val bitmap = android.graphics.Bitmap.createBitmap(512, 512, android.graphics.Bitmap.Config.ARGB_8888)
+        icon.setBounds(0, 0, 512, 512)
+        icon.draw(android.graphics.Canvas(bitmap))
+        File(context.getExternalFilesDir(null), "next-shield-icon-preview.png").outputStream().use {
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+        bitmap.recycle()
+    }
 }

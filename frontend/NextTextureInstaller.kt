@@ -265,7 +265,8 @@ class NextTextureInstaller(private val checkpoint: (String) -> Unit = {}, privat
             val last = jobs(metadata).filter { phase(it) == "complete" }.maxByOrNull { it.lastModified() }
                 ?: return "No completed texture installation recorded."
             val p = readProperties(last)
-            return "v17.1: ${p.getProperty("added")} added, ${p.getProperty("replaced")} replaced, ${p.getProperty("preserved")} local files preserved.\nBackups: ${last.path}/backup"
+            val backup = if (p.getProperty("replaced", "0").toInt() > 0) "\nBackups: ${last.path}/backup" else ""
+            return "v17.1: ${p.getProperty("added")} added, ${p.getProperty("replaced")} replaced, ${p.getProperty("preserved")} local files preserved.$backup"
         }
         private fun <T> locked(root: File, block: (File) -> T): T {
             val metadata = safe(root, ".ncaa-next-textures")

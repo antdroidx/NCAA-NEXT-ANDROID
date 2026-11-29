@@ -17,10 +17,12 @@
 
 ## Phase 2 — textures
 
-- [ ] GitHub Source ZIP installation with staging, traversal protection, storage
+- [x] GitHub Source ZIP installation with staging, traversal protection, storage
       estimates, cancellation and collision review.
-- [ ] Preserve custom overrides; installation manifest and rollback/recovery.
-- [ ] Compare incremental Git checkout/update costs against manifest downloads.
+- [x] Preserve custom overrides; installation manifest and rollback/recovery.
+- [x] Compare incremental Git checkout/update costs against manifest downloads.
+
+- [ ] Full official-pack installation and NEXT gameplay acceptance on physical storage.
 
 ## Phase 3 — Android ISO creation
 

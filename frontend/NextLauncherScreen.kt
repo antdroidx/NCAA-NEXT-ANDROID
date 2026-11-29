@@ -188,7 +188,7 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
             } else if (ready && !restartNeeded) {
                 NextButton(onClick = { Runtime.finishSetup() }, enabled = !busy) { Text("Finish setup & open emulator settings") }
             }
-            Text("NCAA NEXT 0.1.0 • RC4 engine\nSettings, GPU drivers, controller mapping, touch controls, memory cards and save states remain available.",
+            Text("NCAA NEXT ${com.armsx2.BuildConfig.VERSION_NAME} • RC4 engine\nSettings, GPU drivers, controller mapping, touch controls, memory cards and save states remain available.",
                 style = MaterialTheme.typography.bodySmall)
         }
     }

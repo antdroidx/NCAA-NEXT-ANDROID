@@ -5,7 +5,7 @@ Application ID: `org.ncaanext.android`. It installs alongside ARMSX2 Extended.
 Phase 1 targets existing **NEXT 27 v17.1** installations on ARM64 Android 8+.
 Physical-device gameplay acceptance remains pending.
 
-## Phase 1 setup
+## Setup
 
 1. Install the development APK from the build artifact.
 2. Select an **already patched** NEXT 27 v17.1 ISO and confirm its version.
@@ -29,7 +29,14 @@ cannot read another app's private preferences or driver binaries. Portable
 settings can be restored from the folder; private GPU drivers need re-import.
 Do not run two emulator apps against the same saves at the same time.
 
-No original game ISO or PS2 BIOS is bundled. ISO creation, texture downloads,
+6. In **NEXT 27 TEXTURES**, check the official v17.1 pack or select a downloaded
+   GitHub Source ZIP. Review missing/conflicting counts and storage requirements.
+   Keep existing files by default, or explicitly approve replacements with backups.
+   Once setup is complete, use **Enable textures for NCAA NEXT** if texture loading
+   is disabled. Other emulator settings remain unchanged.
+
+No original game ISO or PS2 BIOS is bundled. Texture images are downloaded only
+when requested; the APK contains their verification inventory. ISO creation,
 automatic updates and repair are later phases. The local original ISO supplied
 for development remains untouched.
 
@@ -43,7 +50,7 @@ Run **Full ARMSX2 NCAA NEXT Native Build** with:
 
 - `standalone_frontend=true`
 - `enhancements=cpu-audio`, `experimental_fastmem=true` (RC4 defaults)
-- `development_signing=true` for a development APK; production requires signing secrets
+- `development_signing=true` for an update-compatible development APK; production requires separate signing secrets
 - `reuse_rc4_native=true` for frontend iteration using hash-verified RC4 binaries
 - `reuse_rc4_native=false` for a complete native build
 
@@ -52,11 +59,15 @@ Frontend iteration verifies that all recorded overlay inputs are unchanged and
 that every packaged native library matches that baseline. The build cache and
 original Actions artifact supply the verified APK; if both expire, use a full
 native build and establish a new verified baseline before reusing its binaries.
-Development signing is separate from a production release. The development key
-is cached in Actions; production distribution needs a durable encrypted signing
-key and backup, since cache eviction must not determine release identity.
+The standalone development key is retained in encrypted repository secret
+`NCAA_NEXT_DEVELOPMENT_KEYSTORE_BASE64` and backed up outside this checkout. CI
+pins its certificate to preserve Phase 1 update compatibility across branches.
+A missing/different key fails the build instead of silently creating a new signer.
+Production distribution still requires its own signing policy and secure backup.
 
-For local work, extract the pinned upstream ZIP, then run:
+For local work, extract the pinned upstream ZIP, then run. Local builds use the
+local signer; use a separate application ID for QA, or configure the retained
+standalone key before attempting to update a CI-signed installation:
 
 ```text
 python -X utf8 scripts/prepare_source.py PATH_TO_SOURCE --standalone
@@ -66,7 +77,7 @@ python -X utf8 scripts/prepare_prebuilt_rc4.py VERIFIED_RC4_APK PATH_TO_SOURCE
 Build from `PATH_TO_SOURCE/platforms/android` with JDK 21 and Android SDK 37:
 
 ```text
-./gradlew :app:assembleGithubRelease :app:testGithubDebugUnitTest -Parmsx2.applicationId=org.ncaanext.android -Parmsx2.appLabel="NCAA NEXT" -Parmsx2.versionCode=1 -Parmsx2.versionName=0.1.0-phase1
+./gradlew :app:assembleGithubRelease :app:testGithubDebugUnitTest -Parmsx2.applicationId=org.ncaanext.android -Parmsx2.appLabel="NCAA NEXT" -Parmsx2.versionCode=2 -Parmsx2.versionName=0.2.0-phase2
 ```
 
 Omit the prebuilt preparation step for a full native build; that also needs the
@@ -80,3 +91,22 @@ Auto/Legacy/Current texture methods, index and streaming changes, NCAA filtering
 defaults, CPU/audio/VIF improvements and the RC4 lifecycle fixes. Known inherited
 issue: NEXT Press Start artwork can appear too dark. The current workflow builds
 a 4 KB core; 16 KB device compatibility is not established.
+
+## Phase 2 texture installation
+
+The pinned v17.1 inventory contains 55,640 official textures (22,645,515,010
+bytes, about 21.1 GiB). A new installation needs about 21.6 GiB free including
+staging margin. An existing installation stages only missing files and approved
+replacements. The Source ZIP still transfers as a whole; this is not an incremental
+network updater.
+
+The background task verifies Git blob hashes while streaming directly into
+staging on the selected volume. It keeps no extra ZIP copy. It never writes to
+`user-customs` or hidden folders. Approved replacements keep their originals in
+`.ncaa-next-textures/job-.../backup`; backups are retained. Interrupted downloads
+can be discarded with **Recover interrupted installation**; interrupted commits
+restore originals from the journal. Automatic transfer resume is not included.
+
+The shield app icon uses the supplied artwork unchanged, with Android adaptive
+mask padding and a themed monochrome fallback. See [Phase 2 architecture and Git
+evaluation](PHASE2_TEXTURES.md) and [Phase 2 validation](PHASE2_BUILD_RESULTS.md).

@@ -84,7 +84,10 @@ class NextTextureInstallService : Service() {
         executor.execute {
             try { execute(intent) }
             catch (error: Exception) {
-                NextTextureTasks.state.value = NextTextureTasks.State(busy = true, message = if (cancelled.get()) "Cancelled. Interrupted commits must be recovered before play." else error.message ?: "Texture installation failed.")
+                val pending = intent.getStringExtra("root")?.let { NextTextureInstaller.hasPending(File(it)) } == true
+                NextTextureTasks.state.value = NextTextureTasks.State(busy = true, message = if (cancelled.get()) {
+                    if (pending) "Interrupted installation found. Recover it before playing." else "Cancelled. Existing textures were preserved."
+                } else error.message ?: "Texture installation failed.")
             } finally {
                 connection?.disconnect(); connection = null
                 wakeLock?.let { if (it.isHeld) it.release() }; wakeLock = null
@@ -147,7 +150,7 @@ class NextTextureInstallService : Service() {
             .forEach { if (!it.delete()) stale = true }
         NextTextureTasks.state.value = NextTextureTasks.State(busy = true, message =
             "Textures installed: ${result.added} added, ${result.replaced} replaced, ${result.preserved} local files kept.\n" +
-            "Backups retained at ${result.backup.path}/backup." + if (stale) "\nRefresh the texture index in emulator settings before playing." else "\nRestart the game to use the new textures.")
+            (if (result.replaced > 0) "Backups retained at ${result.backup.path}/backup." else "Existing textures were preserved.") + if (stale) "\nRefresh the texture index in emulator settings before playing." else "\nRestart the game to use the new textures.")
     }
 
     private fun update(progress: NextTextureInstaller.Progress) {
