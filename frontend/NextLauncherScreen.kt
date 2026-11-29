@@ -160,8 +160,9 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
                             task {
                                 val accessible = withContext(Dispatchers.IO) { NextInstallation.ready(context) }
                                 check(accessible) { "The ISO, BIOS or data folder is unavailable. Re-select it or restore file access." }
-                                if (!Runtime.setupComplete.value) Runtime.finishSetup()
                                 val info = NextInstallation.gameInfo()
+                                withContext(Dispatchers.IO) { NextInstallation.validateSelectedIsoForBoot(context, info.uri) }
+                                if (!Runtime.setupComplete.value) Runtime.finishSetup()
                                 Runtime.launchGame(info.uri.toString(), info)
                             }
                         }, enabled = ready && !busy && !restartNeeded, modifier = Modifier.fillMaxWidth(),

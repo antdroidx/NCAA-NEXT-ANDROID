@@ -94,6 +94,7 @@ def patch():
         fun textureInstallAllowed(): Boolean = synchronized(vmLifecycleLock) {
             !vmRunLoopActive && !vmStopInProgress && eState.value != EmuState.RUNNING && eState.value != EmuState.PAUSED
         }''')
+    s = once(s, '            m_szGamefile = uri', '            m_szGamefile = com.armsx2.next.NextInstallation.nativeLaunchPath(uri)')
     for signature in ('        fun launchGame(uri: String, info: GameInfo? = null, external: Boolean = false) {',
                       '        fun startBios() {'):
         s = once(s, signature, signature + '''

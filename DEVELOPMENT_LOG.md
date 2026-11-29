@@ -455,3 +455,27 @@ Final signed install-r upgrade from 0.2.1/code 3 to 0.3.0/code 4 passed in the
 original QA emulator. Selected shared root /storage/emulated/0/Download/NEXT-QA
 and the custom-texture sentinel SHA-256 0a9cd4cd...cb2a404 were preserved. No
 observed release crash in the upgrade/launcher flow.
+
+## 2026-11-29 — ISO boot hotfix and actual game checks
+
+User confirmed both the created-image handoff and manual picker launch failed.
+Corrected two defects: sector padding was incorrectly included in ISO directory
+logical lengths, triggering RC4's CD-image heuristic; created file URIs were
+passed directly to a native filesystem boundary expecting absolute paths.
+Added old-authored-image rebuild guards and regression coverage, preserving
+content-URI support, originals, user data and all 14 unchanged RC4 native libraries.
+
+Built signed 0.3.1-phase3/code 5, SHA-256
+c9490c93da4410e552cdffe96cc56387d8f2dd4148d32228f52a60fb6640e54e.
+JVM 90 passed/2 skipped, Python 17 passed/2 skipped, normal Android 26 passed/4
+optional skipped. Explicit full Android creation and native filename/ELF probes
+passed. Host/Android corrected ISO hashes match; upgrade retained root/save sentinel.
+Detailed architecture, hashes, evidence and rebuild instructions: ISO_BOOT_FIX.md.
+
+At the user's request, attempted actual rendering on the API36 x86_64 AVD with
+ARM64 translation. A QA-only instrumentation override bypassed the unsupported
+emulator guard; production code retains it. SwiftShader and host GPU renderer
+attempts failed initialization or crashed. Host Vulkan plus interpreter mode
+loaded CRC 19430209 but screenshots showed black output and stalled frame counts.
+No visible game, gameplay, or physical-device success claimed. Native state/CRC
+checks alone are explicitly insufficient; game boot remains an open acceptance item.
