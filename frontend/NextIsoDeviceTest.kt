@@ -136,7 +136,7 @@ class NextIsoDeviceTest {
         val runtime = com.armsx2.runtime.MainActivityRuntime
         val sentinel = File(root, "memcards/sentinel.txt").apply { parentFile.mkdirs(); writeText("save") }
         val request = org.json.JSONObject().put("original", android.net.Uri.fromFile(File(args.getString("originalIsoPath")!!)).toString())
-            .put("installer", android.net.Uri.fromFile(File(args.getString("installerZipPath")!!)).toString()).put("output", root.path).toString()
+            .put("installer", android.net.Uri.fromFile(File(args.getString("installerZipPath")!!)).toString()).put("output", root.path).put("release", NextGameRelease.LEGACY.json()).toString()
         fun await() {
             val deadline = System.currentTimeMillis() + 10 * 60_000
             while (NextTextureTasks.busy && System.currentTimeMillis() < deadline) Thread.sleep(100)
@@ -171,7 +171,7 @@ class NextIsoDeviceTest {
         val root = File("/storage/emulated/0/Download/NEXT-ISO-CANCEL-QA").apply { mkdirs() }
         val runtime = com.armsx2.runtime.MainActivityRuntime
         val request = org.json.JSONObject().put("original", android.net.Uri.fromFile(File(args.getString("originalIsoPath")!!)).toString())
-            .put("installer", android.net.Uri.fromFile(File(args.getString("installerZipPath")!!)).toString()).put("output", root.path).toString()
+            .put("installer", android.net.Uri.fromFile(File(args.getString("installerZipPath")!!)).toString()).put("output", root.path).put("release", NextGameRelease.LEGACY.json()).toString()
         fun waitUntil(test: () -> Boolean) { val end = System.currentTimeMillis() + 30_000; while (!test() && System.currentTimeMillis() < end) Thread.sleep(25); assertTrue("Timed out: ${NextTextureTasks.state.value}", test()) }
         try {
             instrumentation.runOnMainSync { runtime.systemDir.value = root.path; runtime.prefs.edit().putString("systemDir", root.path).commit() }

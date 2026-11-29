@@ -29,6 +29,15 @@ fun NextTextureSection(dataPath: String?, blocked: Boolean) {
     var pending by remember { mutableStateOf(false) }
     var enabled by remember { mutableStateOf<Boolean?>(null) }
     val scope = rememberCoroutineScope()
+    val prefs = com.armsx2.runtime.MainActivityRuntime.prefs
+    var choice by remember { mutableStateOf(prefs.getString(NextIsoTasks.RELEASE_CHOICE, "latest") ?: "latest") }
+    var versions by remember { mutableStateOf<List<NextGameRelease>?>(null) }
+    var choosing by remember { mutableStateOf(false) }
+    fun choose(value: String) {
+        prefs.edit().putString(NextIsoTasks.RELEASE_CHOICE, value).remove(NextIsoTasks.RELEASE).remove(NextIsoTasks.INSTALLER).commit()
+        choice = value; choosing = false; NextIsoTasks.review.value = null
+        NextTextureTasks.state.value = NextTextureTasks.State()
+    }
     val nativeReady = com.armsx2.runtime.MainActivityRuntime.nativeReady.value
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     fun start(action: String, source: String? = null, replace: Boolean = false) {
@@ -63,7 +72,7 @@ fun NextTextureSection(dataPath: String?, blocked: Boolean) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("NEXT 27 TEXTURES", style = MaterialTheme.typography.labelLarge)
-            Text("Official v17.1 • 55,640 textures • 21.1 GiB full pack")
+            Text("Official textures · ${if (choice == "latest") "latest release by default" else choice}")
             Text(summary, style = MaterialTheme.typography.bodySmall)
             if (task.busy && task.kind == "iso") {
                 Text("ISO creation is using the installer. Texture actions are available when it finishes.")
@@ -78,11 +87,23 @@ fun NextTextureSection(dataPath: String?, blocked: Boolean) {
             } else if (pending) {
                 NextButton(onClick = { start("recover") }, enabled = !blocked && dataPath != null) { Text("Recover interrupted installation") }
             } else {
+                NextButton(onClick = { choose("latest") }, enabled = !blocked && !task.busy) { Text("Use latest release textures") }
+                NextButton(onClick = {
+                    choosing = !choosing
+                    if (choosing && versions == null) scope.launch {
+                        try { versions = withContext(Dispatchers.IO) { NextGameRelease.older() } }
+                        catch (e: Exception) { versions = listOf(NextGameRelease.LEGACY); message = e.message }
+                    }
+                }, enabled = !blocked && !task.busy) { Text("Choose older texture version manually") }
+                if (choosing) {
+                    if (versions == null) Text("Loading releases…")
+                    versions?.forEach { version -> NextButton(onClick = { choose(version.tag) }, enabled = !blocked && !task.busy) { Text("Use ${version.tag}") } }
+                }
                 NextButton(onClick = { start("check") }, enabled = !blocked && dataPath != null) { Text("Check / download official textures") }
-                NextButton(onClick = { zipPicker.launch(arrayOf("*/*")) }, enabled = !blocked && dataPath != null) { Text("Use downloaded v17.1 Source ZIP") }
+                NextButton(onClick = { zipPicker.launch(arrayOf("*/*")) }, enabled = !blocked && dataPath != null) { Text("Use downloaded Source ZIP for selected release") }
                 if (plan != null) {
                     Text("${plan.added} missing • ${plan.conflicts} conflicting • ${plan.identical} already match")
-                    Text("Source: ${if (task.source == null) "Official GitHub v17.1" else "Selected Source ZIP"}")
+                    Text("Source: ${task.release} · ${if (task.source == null) "Official GitHub" else "Selected Source ZIP"}")
                     Text(if (task.source != null) "Reads and verifies the complete selected ZIP; stages only selected files."
                         else if (plan.added == plan.manifest.entries.size) "New installation: downloads the complete Source ZIP."
                         else "Downloads only ${plan.added} missing files (${gib(plan.selected(false).sumOf { it.entry.bytes })} GiB); matching and conflicting files are not downloaded.",

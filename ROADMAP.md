@@ -47,7 +47,8 @@
 - [ ] Fully automated asset acquisition and expanded installation discovery.
 - [ ] SoC profiles backed by measured device evidence; full manual overrides.
 - [x] Separate app/game/texture availability checks and pinned compatibility metadata.
-- [ ] Reviewed update application flows beyond current pinned release; measured profile catalog.
+- [x] Latest stable v17 ISO/texture release selection with manual older-version override and verified payloads.
+- [ ] Measured profile catalog and unattended asset acquisition.
 
 ## Phase 5 — maintenance
 

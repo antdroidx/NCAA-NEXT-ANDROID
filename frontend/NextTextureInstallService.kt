@@ -25,7 +25,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 object NextTextureTasks {
     data class State(val busy: Boolean = false, val cancellable: Boolean = false,
         val progress: NextTextureInstaller.Progress = NextTextureInstaller.Progress(""),
-        val plan: NextTextureInstaller.Plan? = null, val source: String? = null, val message: String = "", val kind: String = "textures")
+        val plan: NextTextureInstaller.Plan? = null, val source: String? = null, val message: String = "", val kind: String = "textures",
+        val release: String = "")
     val state = MutableStateFlow(State())
     val busy get() = state.value.busy
 
@@ -129,9 +130,12 @@ class NextTextureInstallService : Service() {
             return
         }
         if (intent.action == "check") {
-            val manifest = loadManifest(this)
+            val choice = Runtime.prefs.getString(NextIsoTasks.RELEASE_CHOICE, "latest") ?: "latest"
+            update(NextTextureInstaller.Progress("Checking ${if (choice == "latest") "latest release" else choice} textures"))
+            val release = NextGameRelease.selected(choice)
+            val manifest = NextReleaseTextures.load(release.tag, { loadManifest(this) }, cancelled::get)
             val plan = installer.plan(root, manifest, ::update, cancelled::get)
-            NextTextureTasks.state.value = NextTextureTasks.State(busy = true, plan = plan, source = intent.getStringExtra("source"), message = "Review the installation below.")
+            NextTextureTasks.state.value = NextTextureTasks.State(busy = true, plan = plan, source = intent.getStringExtra("source"), message = "Review the installation below.", release = release.tag)
             return
         }
         check(intent.action == "install")
@@ -152,7 +156,7 @@ class NextTextureInstallService : Service() {
         } else installer.install(plan, replace, {
             if (source == null) {
                 update(NextTextureInstaller.Progress("Downloading full Source ZIP for new installation"))
-                val conn = openGitHub(NextTextureManifest.ARCHIVE_URL)
+                val conn = openGitHub("https://codeload.github.com/ncaanext/ncaa-next-27/zip/${plan.manifest.revision}")
                 conn.inputStream
             } else {
                 update(NextTextureInstaller.Progress("Reading / verifying Source ZIP", 0, plan.manifest.entries.size.toLong()))

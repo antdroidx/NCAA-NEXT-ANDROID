@@ -14,10 +14,13 @@ object NextIsoTasks {
     const val INSTALLER = "next.create.installer"
     const val OUTPUT = "next.create.output"
     const val LAST_OUTPUT = "next.create.lastOutput"
-    data class Review(val request: String, val files: Int, val needed: Long)
+    const val RELEASE = "next.create.release"
+    const val RELEASE_CHOICE = "next.create.releaseChoice"
+    data class Review(val request: String, val files: Int, val needed: Long, val recipe: NextIsoRecipe)
     val review = MutableStateFlow<Review?>(null)
     fun request(): String = JSONObject().put("original", Runtime.prefs.getString(ORIGINAL, ""))
-        .put("installer", Runtime.prefs.getString(INSTALLER, "")).put("output", Runtime.prefs.getString(OUTPUT, "")).toString()
+        .put("installer", Runtime.prefs.getString(INSTALLER, "")).put("output", Runtime.prefs.getString(OUTPUT, ""))
+        .put("release", Runtime.prefs.getString(RELEASE, "")).toString()
     fun recipe(context: Context) = NextIsoRecipe.read(context.assets.open("next-iso-v17.1.tsv").use { it.readBytes() })
     private fun <T> withIso(context: Context, uri: Uri, block: (java.nio.channels.FileChannel) -> T): T {
         val fd = context.contentResolver.openFileDescriptor(uri, "r") ?: error("Original ISO is unavailable.")
@@ -39,20 +42,25 @@ object NextIsoTasks {
         }
         val original = Uri.parse(selections.getString("original"))
         val installer = Uri.parse(selections.getString("installer"))
-        val recipe = recipe(context); val builder = NextIsoBuilder(recipe)
+        val release = NextGameRelease.read(selections.getString("release"))
         return withIso(context, original) { source ->
             if (action == "iso-check") {
+                review.value = null
                 progress(NextIsoBuilder.Progress("Checking original ISO and storage"))
-                val image = builder.inspect(source, cancelled)
-                context.contentResolver.openInputStream(installer)?.use { } ?: error("Installer ZIP is unavailable.")
-                review.value = Review(request, image.files.size, recipe.needed)
-                "Original boot files validated. Review storage and create a separate NEXT 27 v17.1 image. Installer and all retained files are verified during creation."
+                val baseline = recipe(context)
+                val image = NextIsoBuilder(baseline).inspect(source, cancelled)
+                val recipe = context.contentResolver.openInputStream(installer)?.use { input ->
+                    NextIsoRecipe.fromInstaller(baseline.original, release.tag, release.bytes, release.sha256, input,
+                        { progress(NextIsoBuilder.Progress("Verifying ${release.tag} installer", it, release.bytes)) }, cancelled)
+                } ?: error("Installer ZIP is unavailable.")
+                review.value = Review(request, image.files.size, recipe.needed, recipe)
+                "Original boot files and ${release.tag} installer validated. Review storage and create a separate NEXT 27 ${release.tag} image."
             } else {
                 require(action == "iso-build" && review.value?.request == request) { "Check these selections before creating the ISO." }
-                val output = builder.build(source, { context.contentResolver.openInputStream(installer) ?: error("Installer ZIP is unavailable.") }, root, progress, cancelled)
+                val output = NextIsoBuilder(review.value!!.recipe).build(source, { context.contentResolver.openInputStream(installer) ?: error("Installer ZIP is unavailable.") }, root, progress, cancelled)
                 Runtime.prefs.edit().putString(LAST_OUTPUT, output.canonicalPath).commit()
                 review.value = null
-                "Created and verified NEXT 27 v17.1 ISO.\n${output.path}\nOriginal ISO unchanged. Select Use created ISO to launch it."
+                "Created and verified NEXT 27 ${release.tag} ISO.\n${output.path}\nOriginal ISO unchanged. Select Use created ISO to launch it."
             }
         }
     }

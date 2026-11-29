@@ -514,3 +514,30 @@ test is claimed. The user requested a separate desktop tool, named PS2-ISO-Build
 then clarified add/remove/replace editing of existing ISO contents. Independent
 source repository: https://github.com/antdroidx/PS2-ISO-Builder. The desktop code
 reuses the working ISO/UDF creator; Android emulator/native code is unchanged.
+# Latest release selection (0.3.3)
+
+Replaced the v17.1-only download flow with official GitHub release metadata.
+The ISO installer defaults to latest stable v17, permits explicit older versions,
+and uses the actual asset filename. Requests snapshot release metadata; requirement
+checks derive payload inventories only after verifying the entire ZIP against
+GitHub's published size/SHA-256. Builds verify the ZIP again and verify every output
+file. Desktop helper scripts and deleted QKL placeholders are excluded. Output
+filenames and interrupted-build cleanup now support the selected version.
+
+Texture checks follow the same release choice, resolve immutable tag commits,
+and reuse the bundled inventory or enumerate bounded Git trees with truncated-tree
+fallback. Downloads retain Git blob validation and existing custom-file protections.
+No unattended game replacement or APK updater was added. Standalone CI version
+is now 0.3.3-phase3 / code 7; no signed APK has been distributed for this change.
+
+Validation: Android Kotlin and test compilation passed in the prepared UDF replay
+tree. Gradle NEXT tests: 61 tests, zero failures, two optional fixture tests skipped.
+Independent JVM run: 53 tests passed. Live GitHub metadata selected the renamed
+1-NEXT27-V17.2-ISO-INSTALLER.zip (1,348,205,279 bytes), whose SHA-256 matched
+73e1fc32250a2dea029c93996b249da0ff57c3ade5b99ab07ebc72b0c33f9d24.
+Built a separate v17.2 ISO from the local original without changing the source;
+all output hashes passed. Independent pycdlib audit matched all 82 ISO/UDF files
+and payloads (3,820,001,280-byte image). Live texture lookup resolved 55,640 files
+at e6e7704e288f1703c647028cdf13976d697efee3, shared by v17.1 and v17.2.
+Evidence is under ignored artifacts/release-selection. Physical v17.2 gameplay
+and on-device UI acceptance were not performed for this change.

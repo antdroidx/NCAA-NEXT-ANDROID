@@ -138,7 +138,7 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
             Text("NCAA NEXT", fontSize = 34.sp, fontWeight = FontWeight.Black, color = Color(0xFF7FE3BE))
             Text("27  /  ANDROID", fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Text("Your team. Your dynasty.", style = MaterialTheme.typography.headlineSmall)
-            Text("Play your existing NEXT 27 v17.1 installation with the ARMSX2 Extended engine.")
+            Text("Play your existing NEXT 27 installation with the ARMSX2 Extended engine.")
             NextButton(onClick = { showSetupGuide = !showSetupGuide }) {
                 Text(if (showSetupGuide) "Hide setup guide" else "Setup guide")
             }
@@ -212,8 +212,8 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
     }
     isoCandidate?.let { (uri, name) ->
         ConfirmOverlay(
-            title = "Use patched NEXT 27 v17.1 ISO?",
-            message = "$name\n\nThis is the NCAA Football 06 base title. The serial cannot verify the mod version. Confirm that you have already patched this ISO for NEXT 27 v17.1.",
+            title = "Use patched NEXT 27 ISO?",
+            message = "$name\n\nThis is the NCAA Football 06 base title. The serial cannot verify the mod version. Confirm that you have already patched this ISO for NEXT 27.",
             confirmLabel = "Use patched ISO", idPrefix = "next-iso",
             onConfirm = {
                 isoCandidate = null

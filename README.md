@@ -2,8 +2,13 @@
 
 A standalone NCAA NEXT launcher using the ARMSX2 Extended 0.2.5-RC4 engine.
 Application ID: `org.ncaanext.android`. It installs alongside ARMSX2 Extended.
-Phase 1 targets existing **NEXT 27 v17.1** installations on ARM64 Android 8+.
+Supports NEXT 27 installations on ARM64 Android 8+.
 Physical-device gameplay acceptance remains pending.
+
+Version 0.3.3 defaults ISO installer downloads and texture checks to the latest
+stable official v17 release. Choose an older version manually in either installer;
+the choice applies to game and textures. ZIP selection stays manual after the
+official download opens in your browser. Existing games are not updated automatically.
 
 Version 0.3.2 adds the missing UDF 1.02 DVD filesystem alongside ISO9660.
 See [UDF boot fix and test limits](UDF_BOOT_FIX.md); game boot acceptance remains open.
@@ -17,8 +22,11 @@ for ISO audit findings and the next implementation steps.
 
 To create an ISO, open **Setup guide → Create from original game**. Choose a data
 folder, then select your unmodified NCAA Football 06 USA ISO, the official
-`1-NEXT27-V17.1-ISO-INSTALLER.zip`, and a shared-storage/SD output folder. The app
-opens the official download link if you need the ZIP. Review requirements before
+installer ZIP for the displayed release, and a shared-storage/SD output folder. The app
+resolves the actual ISO-INSTALLER.zip asset from GitHub instead of constructing its filename.
+The selected ZIP must match GitHub's published size and SHA-256 digest.
+An older version can be selected explicitly. A downloaded v17.1 installer can also
+be verified offline using the bundled recipe. Review requirements before
 creating; allow about 6.5 GiB of additional free space for mod staging, output and
 safety margin. Source ISO and ZIP stay in place. Non-seekable/cloud ISO providers
 are rejected rather than silently copying a disc image. After verification, select
@@ -26,14 +34,17 @@ are rejected rather than silently copying a disc image. After verification, sele
 until you choose to remove it. Physical boot/gameplay and SD-card acceptance remain open.
 
 **Updates & device** checks app releases, game releases and the texture repository
-separately without installing anything. Installers stay pinned to v17.1; a different
-release/revision requires compatibility review. Performance settings remain manual
+separately without installing anything. ISO creation snapshots the chosen release
+and derives its file inventory from the verified ZIP. Texture checks resolve the
+selected release tag to an immutable commit and verify downloaded Git blob hashes.
+The bundled inventory is reused when that commit matches. Network errors are shown
+without silently switching to an older release. Performance settings remain manual
 until measured profiles are available.
 
 ## Setup
 
 1. Install the development APK from the build artifact.
-2. Select an **already patched** NEXT 27 v17.1 ISO and confirm its version.
+2. Select an **already patched** NEXT 27 ISO and confirm its version.
    The app reads the existing file; it does not copy the ISO. Disc serial checks
    identify NCAA Football 06, but cannot prove the patch version.
 3. Select a data folder in internal shared storage or on a supported SD card.
@@ -54,15 +65,17 @@ cannot read another app's private preferences or driver binaries. Portable
 settings can be restored from the folder; private GPU drivers need re-import.
 Do not run two emulator apps against the same saves at the same time.
 
-6. In **NEXT 27 TEXTURES**, check the official v17.1 pack or select a downloaded
+6. In **NEXT 27 TEXTURES**, check the selected official release pack or select a downloaded
    GitHub Source ZIP. Review missing/conflicting counts and storage requirements.
    Keep existing files by default, or explicitly approve replacements with backups.
    Once setup is complete, use **Enable textures for NCAA NEXT** if texture loading
    is disabled. Other emulator settings remain unchanged.
 
 No original game ISO or PS2 BIOS is bundled. Texture images are downloaded only
-when requested; the APK contains their verification inventory. ISO creation,
-automatic updates and repair are later phases. The local original ISO supplied
+when requested. The APK includes a texture verification inventory and can resolve
+new inventories from the selected official release. ISO creation and selective repair
+require explicit user actions; unattended game installation and automatic APK updates
+are not enabled. The local original ISO supplied
 for development remains untouched.
 
 ## Build

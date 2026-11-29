@@ -27,7 +27,7 @@ fun NextUpdatesSection(blocked: Boolean) {
     NextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Hide updates & device" else "Updates & device") }
     if (expanded) Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("INDEPENDENT UPDATES", style = MaterialTheme.typography.labelLarge)
-        Text("App: ${com.armsx2.BuildConfig.VERSION_NAME}\nGame target: NEXT 27 v17.1\nTextures: v17.1 · ${NextTextureManifest.REVISION.take(8)}\nEngine: ARMSX2 Extended RC4")
+        Text("App: ${com.armsx2.BuildConfig.VERSION_NAME}\nGame installer: latest release by default; older versions selectable\nTextures: v17.1 · ${NextTextureManifest.REVISION.take(8)}\nEngine: ARMSX2 Extended RC4")
         Text("Check availability separately. Updates require your choice; checking does not change your game, textures or emulator settings.")
         NextButton(onClick = {
             checking = true
@@ -68,10 +68,10 @@ object NextUpdateAvailability {
         "Application" to { val (status, json) = get("antdroidx/NCAA-NEXT-ANDROID/releases/latest")
             when (status) { 200 -> "Latest published release: ${json!!.getString("tag_name")}. Review before installing."; 404 -> "No published application release. Development APKs are separate."; else -> "GitHub returned HTTP $status. Retry later." } },
         "Game" to { val (status, json) = get("ncaanext/ncaa-next-27/releases/latest")
-            if (status == 200) "Latest published release: ${json!!.getString("tag_name")}. This app targets v17.1; other releases require compatibility review." else "GitHub returned HTTP $status. Retry later." },
+            if (status == 200) "Latest published release: ${json!!.getString("tag_name")}. The ISO installer defaults to the latest stable v17 release; choose older versions manually in setup." else "GitHub returned HTTP $status. Retry later." },
         "Textures" to { val (status, json) = get("ncaanext/ncaa-next-27/commits/main")
-            if (status == 200) { val sha = json!!.getString("sha"); if (sha == NextTextureManifest.REVISION) "Pinned texture revision is current."
-                else "Repository revision ${sha.take(8)} differs from pinned v17.1. Compatibility review is required; installer stays pinned." }
+            if (status == 200) { val sha = json!!.getString("sha"); if (sha == NextTextureManifest.REVISION) "Bundled texture revision matches repository main."
+                else "Repository revision ${sha.take(8)} differs from the bundled inventory. Texture installation resolves the selected release tag, not the development branch." }
             else "GitHub returned HTTP $status. Retry later." }
     ).map { (name, fetch) -> name to runCatching { fetch() }.getOrElse { "Check failed: ${it.message ?: "unavailable"}. Retry later." } }
 }
