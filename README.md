@@ -5,8 +5,9 @@ Application ID: `org.ncaanext.android`. It installs alongside ARMSX2 Extended.
 Phase 1 targets existing **NEXT 27 v17.1** installations on ARM64 Android 8+.
 Physical-device gameplay acceptance remains pending.
 
-Version 0.3.1 corrects DVD media metadata and created-ISO launch paths.
-**Rebuild ISOs created by 0.3.0:** updating the app cannot repair an existing image.
+Version 0.3.2 adds the missing UDF 1.02 DVD filesystem alongside ISO9660.
+See [UDF boot fix and test limits](UDF_BOOT_FIX.md); game boot acceptance remains open.
+**Rebuild ISOs created by 0.3.0 or 0.3.1:** updating the app cannot repair an existing image.
 The original game and official installer ZIP can be reused without downloading again.
 Version 0.3.0 introduced Android ISO creation and a resumable **Setup guide**.
 Version 0.2.1 introduced selective texture repair.

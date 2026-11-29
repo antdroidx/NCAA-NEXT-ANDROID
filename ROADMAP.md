@@ -36,6 +36,7 @@
 - [x] Verify every output file and keep original; owned staging cleanup and interrupted-build discard.
 - [ ] Physical-device boot/gameplay and SD-card interruption acceptance.
 - [x] Correct generated DVD metadata and local-file native launch handoff (0.3.1).
+- [x] Add missing UDF 1.02 bridge sharing ISO extents; independently audit all payloads (0.3.2).
 - [ ] Confirm repaired ISO reaches game title/menu; AVD attempts remain inconclusive.
 
 ## Phase 4 — guided installation and profiles

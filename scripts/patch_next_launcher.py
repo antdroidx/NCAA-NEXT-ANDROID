@@ -16,7 +16,7 @@ def once(text, old, new):
 def patch():
     target = ROOT / 'java/com/armsx2/next'
     target.mkdir(parents=True, exist_ok=True)
-    for name in ('NextInstallation.kt', 'NextLauncherScreen.kt', 'NextBiosStore.kt', 'NextTextureManifest.kt', 'NextTextureInstaller.kt', 'NextTextureInstallService.kt', 'NextTextureSection.kt', 'NextIso9660.kt', 'NextIsoBuilder.kt', 'NextIsoTasks.kt', 'NextIsoSection.kt', 'NextSetupWizard.kt', 'NextUpdatesSection.kt'):
+    for name in ('NextInstallation.kt', 'NextLauncherScreen.kt', 'NextBiosStore.kt', 'NextTextureManifest.kt', 'NextTextureInstaller.kt', 'NextTextureInstallService.kt', 'NextTextureSection.kt', 'NextIso9660.kt', 'NextUdfBridge.kt', 'NextIsoBuilder.kt', 'NextIsoTasks.kt', 'NextIsoSection.kt', 'NextSetupWizard.kt', 'NextUpdatesSection.kt'):
         shutil.copyfile(OVERLAY / 'frontend' / name, target / name)
     tests = Path('platforms/android/app/src/test/java/com/armsx2/next')
     tests.mkdir(parents=True, exist_ok=True)

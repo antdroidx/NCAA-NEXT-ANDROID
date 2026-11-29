@@ -1,5 +1,8 @@
 # ISO boot hotfix — 0.3.1-phase3
 
+**Superseded:** the user reported that newly built 0.3.1 images still reach the
+BIOS browser while an ImgBurn image boots. See [the 0.3.2 UDF correction](UDF_BOOT_FIX.md).
+
 The 0.3.0 ISO creator and created-image handoff had two separate defects. The
 hotfix corrects both, but actual game boot and gameplay remain unverified.
 
