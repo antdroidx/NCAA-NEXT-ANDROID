@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.armsx2.next
+
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.armsx2.runtime.MainActivityRuntime as Runtime
+import com.armsx2.ui.common.ConfirmOverlay
+import com.armsx2.ui.common.NotifyOverlay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+
+@Composable
+fun NextIsoSection(blocked: Boolean, onCreatedSelected: () -> Unit) {
+    val context = LocalContext.current
+    val task by NextTextureTasks.state.collectAsState()
+    val review by NextIsoTasks.review.collectAsState()
+    var revision by remember { mutableIntStateOf(0) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var confirm by remember { mutableStateOf(false) }
+    var discard by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf(false) }
+    val prefs = Runtime.prefs
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    fun select(key: String, uri: Uri) {
+        try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            prefs.edit().putString(key, uri.toString()).commit(); NextIsoTasks.review.value = null; revision++
+        } catch (e: Exception) { error = e.message }
+    }
+    val originalPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) select(NextIsoTasks.ORIGINAL, it) }
+    val installerPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) select(NextIsoTasks.INSTALLER, it) }
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) try {
+            val path = NextInstallation.resolveDataTree(uri)
+            prefs.edit().putString(NextIsoTasks.OUTPUT, path).commit(); NextIsoTasks.review.value = null; revision++
+        } catch (e: Exception) { error = e.message }
+    }
+    revision
+    val original = prefs.getString(NextIsoTasks.ORIGINAL, null)
+    val installer = prefs.getString(NextIsoTasks.INSTALLER, null)
+    val output = prefs.getString(NextIsoTasks.OUTPUT, null)
+    val last = prefs.getString(NextIsoTasks.LAST_OUTPUT, null)
+    val request = NextIsoTasks.request()
+    val checked = review?.takeIf { it.request == request }
+    LaunchedEffect(output, task.busy) { pending = withContext(Dispatchers.IO) { output?.let { runCatching { NextIsoBuilder.pending(File(it)).isNotEmpty() }.getOrDefault(true) } ?: false } }
+    fun start(action: String) { try {
+        if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            notifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        NextTextureTasks.start(context, action, request)
+    } catch (e: Exception) { error = e.message } }
+    Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("CREATE NEXT 27 v17.1 ISO", style = MaterialTheme.typography.labelLarge)
+        Text("Create a separate patched image from your original NCAA Football 06 USA ISO and the official v17.1 installer ZIP. Your original stays in place.")
+        if (task.busy && task.kind == "iso") {
+            Text(task.progress.phase)
+            if (task.progress.total > 0) {
+                LinearProgressIndicator(progress = { (task.progress.done.toFloat() / task.progress.total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                Text("${gibIso(task.progress.done)} / ${gibIso(task.progress.total)} GiB")
+            } else LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (task.progress.detail.isNotBlank()) Text(task.progress.detail)
+            if (task.cancellable) NextButton(onClick = { NextTextureTasks.cancel(context) }) { Text("Cancel ISO creation") }
+        } else {
+            Text("Original ISO: ${original?.let { Uri.parse(it).lastPathSegment?.substringAfterLast('/') } ?: "Not selected"}")
+            NextButton(onClick = { originalPicker.launch(arrayOf("*/*")) }, enabled = !blocked && !task.busy) { Text("Select original game ISO") }
+            Text("Installer ZIP: ${if (installer == null) "Not selected" else "Selected"}")
+            NextButton(onClick = { installerPicker.launch(arrayOf("*/*")) }, enabled = !blocked && !task.busy) { Text("Select official v17.1 installer ZIP") }
+            NextButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(NextIsoRecipe.DOWNLOAD_URL))) }.onFailure { error = "No download app is available." } }, enabled = !task.busy) { Text("Download official ISO installer") }
+            Text("Output folder: ${output ?: "Not selected"}")
+            NextButton(onClick = { folderPicker.launch(null) }, enabled = !blocked && !task.busy && NextInstallation.hasStoragePermission()) { Text("Choose ISO output folder") }
+            if (!NextInstallation.hasStoragePermission()) Text("Grant file access using the data-folder selection first.")
+            if (pending) NextButton(onClick = { discard = true }, enabled = !blocked && !task.busy) { Text("Discard interrupted build staging") }
+            else {
+                NextButton(onClick = { start("iso-check") }, enabled = !blocked && !task.busy && original != null && installer != null && output != null) { Text("Check ISO creation requirements") }
+                checked?.let {
+                    Text("Original: ${it.files} files. Required free space: ${gibIso(it.needed)} GiB including temporary mod files and safety margin. Free: ${gibIso(File(output!!).usableSpace)} GiB.")
+                    Text("The installer is verified before staging. The output is checked against every expected file hash before it becomes selectable.")
+                    NextButton(onClick = { confirm = true }, enabled = !blocked && !task.busy && File(output!!).usableSpace >= it.needed) { Text("Create separate patched ISO") }
+                }
+            }
+            if (last != null) {
+                Text("Last verified output: $last")
+                NextButton(onClick = {
+                    try {
+                        val file = File(last); require(file.isFile && file.canRead()) { "Created ISO is unavailable." }
+                        prefs.edit().putString(NextInstallation.ISO, Uri.fromFile(file).toString()).putString(NextInstallation.ISO_NAME, file.name).commit()
+                        onCreatedSelected()
+                    } catch (e: Exception) { error = e.message }
+                }, enabled = !blocked && !task.busy) { Text("Use created ISO") }
+            }
+        }
+        if (task.kind == "iso" && task.message.isNotBlank()) Text(task.message, style = MaterialTheme.typography.bodySmall)
+    } }
+    if (confirm) ConfirmOverlay(title = "Create a separate patched ISO?", message = "A new build folder will be created in $output. Your original ISO, existing games, saves and settings remain untouched. Temporary mod files need additional space and are removed after verification.",
+        confirmLabel = "Create ISO", idPrefix = "next-create-iso", onConfirm = { confirm = false; start("iso-build") }, onDismiss = { confirm = false })
+    if (discard) ConfirmOverlay(title = "Discard interrupted ISO staging?", message = "Only unfinished files owned by this app in $output will be removed. Original and completed ISOs are kept.",
+        confirmLabel = "Discard staging", idPrefix = "next-discard-iso", onConfirm = { discard = false; start("iso-discard") }, onDismiss = { discard = false })
+    error?.let { NotifyOverlay(title = "ISO creation", message = it, idPrefix = "next-iso-build-error", onDismiss = { error = null }) }
+}
+private fun gibIso(bytes: Long) = String.format(java.util.Locale.ROOT, "%.1f", bytes / (1024.0 * 1024 * 1024))

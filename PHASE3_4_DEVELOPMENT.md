@@ -1,9 +1,9 @@
 # Phase 3 and 4 development start
 
-Started November 28, 2026, following the user's authorization. The selective
-texture-repair correction takes priority in the 0.2.1 APK. Phase 3 is preparatory;
-Android ISO creation is not exposed yet. Phase 4 starts with a setup checklist,
-not an automated installer or measured performance presets.
+Started November 28, 2026, following the user's authorization. The 0.2.1 APK
+contained preparatory audits and a setup checklist. Version 0.3.0 implements
+Android ISO creation, a resumable guided flow and independent update availability
+checks. Measured performance presets and physical-device acceptance remain open.
 
 ## Official installer audit
 
@@ -91,3 +91,59 @@ per-game manual overrides. No invented presets or automatic tuning ship here.
 Independent app/game/texture update channels need separate pinned compatibility
 metadata and availability checks. A new app version must not silently update the
 game, replace custom textures or change emulator settings. This remains future work.
+
+## Version 0.3.0 implementation
+
+The audit above is the historical starting point. `NextIso9660` now provides a
+bounded ISO9660 reader and deterministic sequential writer. The design follows
+[ECMA-119](https://ecma-international.org/publications-and-standards/standards/ecma-119/)
+primary descriptors, both-endian fields, directory records and L/M path tables.
+No ImgBurn code/binary or new ISO dependency is used. New sources use the project's
+GPL-3.0-or-later license. The original system area is read from the user's image;
+no system-area/game/BIOS bytes are bundled.
+
+The supported source is an unmodified USA NCAA Football 06 logical file set in a
+seekable 2048-byte-sector image. Original boot-file hashes identify the supported
+content; retained source files are hash checked during copying. Different file LBAs
+are supported and covered by regression. Raw-sector, multi-volume, multi-extent,
+nonseekable, unsupported-name and malformed layouts fail explicitly. This is not a
+universal PS2 image parser or a claim that every dump variant has been tested.
+
+`next-iso-v17.1.tsv` contains 82 original-file metadata records and 19 applied overlay
+records, SHA-256 `969c2b84df9689ecf3d1c88a961c19953dc3d412d5a9557093c45efdf434d458`.
+Original hashes derive from the supplied dump; overlay hashes derive from the exact
+verified release ZIP. The overlay supplies the five reference mismatches from the
+official release. Removed QKL/demo/online/dorm files never enter the output recipe.
+The result has 82 files. No patch data or copyrighted original payload is in this asset.
+
+Creation first verifies the entire installer ZIP digest/length, stages only the 19
+applied files with individual hashes/size bounds, then streams retained original
+extents and staged replacements into a new output. It checks every file again by
+reading the output, plus inventory, length and preserved system area. The source is
+opened read-only through Android's
+[AutoCloseInputStream](https://developer.android.com/reference/android/os/ParcelFileDescriptor.AutoCloseInputStream)
+channel. Nonseekable/cloud providers fail without an automatic ISO copy.
+
+The output always lives in a newly owned `NCAA-NEXT-build-<UUID>` folder under the
+selected shared-storage/SD directory. An `.iso.partial` cannot become the selectable
+`.iso` until verification passes. No existing output is replaced. State markers and
+explicit interrupted-build cleanup discard only owned staging/partial files, retaining
+any finalized image. Normal cancellation removes staging; abrupt termination may need
+the cleanup button. This is restart/discard recovery, not resumable byte-level creation.
+Power-loss durability on all SD/filesystem types is not claimed.
+
+The existing foreground installer service handles ISO work with the same VM/root
+guards, wake lock, timeout handling, progress and cancellation. UI updates are throttled
+to avoid recomposition per inflater read; byte/hash/cancellation checks remain per read.
+Only a completed image is saved as the last output. The user explicitly selects it
+with Use created ISO; no existing selected game pointer is silently replaced.
+
+The six-step setup flow persists mode/step and reuses consent-based root adoption,
+native ISO/BIOS checks, optional texture repair and existing emulator settings. Folder
+detection is bounded to the selected root; it does not scan the whole device. It can
+be exited and resumed. Completing setup rechecks required access.
+
+Independent app/game/texture checks query official GitHub release/revision endpoints
+only on user action. Each channel reports success/error independently. No check
+downloads an update, changes the pinned compatibility target or adjusts settings.
+Automatic asset acquisition/update application and measured SoC presets remain open.

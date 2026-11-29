@@ -5,10 +5,26 @@ Application ID: `org.ncaanext.android`. It installs alongside ARMSX2 Extended.
 Phase 1 targets existing **NEXT 27 v17.1** installations on ARM64 Android 8+.
 Physical-device gameplay acceptance remains pending.
 
-Version 0.2.1 adds selective texture repair and an optional **Setup guide**.
+Version 0.3.0 adds Android ISO creation and a resumable **Setup guide**.
+Version 0.2.1 introduced selective texture repair.
 Partial network installs download only missing/approved files; fresh full installs
 use the complete Source ZIP. See [Phase 3/4 development](PHASE3_4_DEVELOPMENT.md)
 for ISO audit findings and the next implementation steps.
+
+To create an ISO, open **Setup guide → Create from original game**. Choose a data
+folder, then select your unmodified NCAA Football 06 USA ISO, the official
+`1-NEXT27-V17.1-ISO-INSTALLER.zip`, and a shared-storage/SD output folder. The app
+opens the official download link if you need the ZIP. Review requirements before
+creating; allow about 6.5 GiB of additional free space for mod staging, output and
+safety margin. Source ISO and ZIP stay in place. Non-seekable/cloud ISO providers
+are rejected rather than silently copying a disc image. After verification, select
+**Use created ISO**, then continue to BIOS and optional textures. Keep your original
+until you choose to remove it. Physical boot/gameplay and SD-card acceptance remain open.
+
+**Updates & device** checks app releases, game releases and the texture repository
+separately without installing anything. Installers stay pinned to v17.1; a different
+release/revision requires compatibility review. Performance settings remain manual
+until measured profiles are available.
 
 ## Setup
 

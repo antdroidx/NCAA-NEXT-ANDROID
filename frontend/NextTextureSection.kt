@@ -65,7 +65,9 @@ fun NextTextureSection(dataPath: String?, blocked: Boolean) {
             Text("NEXT 27 TEXTURES", style = MaterialTheme.typography.labelLarge)
             Text("Official v17.1 • 55,640 textures • 21.1 GiB full pack")
             Text(summary, style = MaterialTheme.typography.bodySmall)
-            if (task.busy) {
+            if (task.busy && task.kind == "iso") {
+                Text("ISO creation is using the installer. Texture actions are available when it finishes.")
+            } else if (task.busy) {
                 Text(task.progress.phase)
                 if (task.progress.total > 0) {
                     LinearProgressIndicator(progress = { (task.progress.done.toFloat() / task.progress.total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
@@ -99,7 +101,7 @@ fun NextTextureSection(dataPath: String?, blocked: Boolean) {
                     else if (plan.root.usableSpace < plan.needed(false)) Text("Free more storage before installing. No files have been changed.")
                 }
             }
-            if (task.message.isNotBlank()) Text(task.message, style = MaterialTheme.typography.bodySmall)
+            if (task.kind == "textures" && task.message.isNotBlank()) Text(task.message, style = MaterialTheme.typography.bodySmall)
             if (enabled != null) {
                 Text("NCAA NEXT texture loading: ${if (enabled == true) "Enabled" else "Disabled"}")
                 if (enabled == false) NextButton(onClick = {

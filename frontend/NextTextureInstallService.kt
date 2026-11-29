@@ -25,7 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 object NextTextureTasks {
     data class State(val busy: Boolean = false, val cancellable: Boolean = false,
         val progress: NextTextureInstaller.Progress = NextTextureInstaller.Progress(""),
-        val plan: NextTextureInstaller.Plan? = null, val source: String? = null, val message: String = "")
+        val plan: NextTextureInstaller.Plan? = null, val source: String? = null, val message: String = "", val kind: String = "textures")
     val state = MutableStateFlow(State())
     val busy get() = state.value.busy
 
@@ -39,7 +39,7 @@ object NextTextureTasks {
         }
         val root = Runtime.systemDirPosix() ?: error("Select a data folder first.")
         val current = state.value
-        state.value = current.copy(busy = true, cancellable = true, message = "", progress = NextTextureInstaller.Progress("Preparing"))
+        state.value = current.copy(busy = true, cancellable = true, message = "", kind = if (action.startsWith("iso-")) "iso" else "textures", progress = NextTextureInstaller.Progress("Preparing"))
         try {
             ContextCompat.startForegroundService(context, Intent(context, NextTextureInstallService::class.java)
                 .setAction(action).putExtra("root", root).putExtra("source", source).putExtra("replace", replace))
@@ -58,6 +58,7 @@ class NextTextureInstallService : Service() {
     private val running = AtomicBoolean(false)
     @Volatile private var connection: HttpURLConnection? = null
     private var lastNotification = 0L
+    private var lastStateUpdate = 0L
     private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -85,8 +86,10 @@ class NextTextureInstallService : Service() {
             try { execute(intent) }
             catch (error: Exception) {
                 val pending = intent.getStringExtra("root")?.let { NextTextureInstaller.hasPending(File(it)) } == true
-                NextTextureTasks.state.value = NextTextureTasks.State(busy = true, message = if (cancelled.get()) {
-                    if (pending) "Interrupted installation found. Recover it before playing." else "Cancelled. Existing textures were preserved."
+                val kind = if (intent.action?.startsWith("iso-") == true) "iso" else "textures"
+                NextTextureTasks.state.value = NextTextureTasks.State(busy = true, kind = kind, message = if (cancelled.get()) {
+                    if (kind == "iso") "ISO creation cancelled. Original images were kept. Check the output folder for interrupted staging."
+                    else if (pending) "Interrupted installation found. Recover it before playing." else "Cancelled. Existing textures were preserved."
                 } else error.message ?: "Texture installation failed.")
             } finally {
                 connection?.disconnect(); connection = null
@@ -94,7 +97,10 @@ class NextTextureInstallService : Service() {
                 android.os.Handler(mainLooper).post {
                     running.set(false)
                     stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf(startId)
+                    // Cancellation is another start command with a newer startId.
+                    // busy remains true through this main-thread teardown, so a new
+                    // task cannot race this stop; stop the whole completed service.
+                    stopSelf()
                     NextTextureTasks.state.value = NextTextureTasks.state.value.copy(busy = false, cancellable = false)
                 }
             }
@@ -108,6 +114,13 @@ class NextTextureInstallService : Service() {
             "The selected data folder changed or is unavailable."
         }
         check(Runtime.textureInstallAllowed()) { "Close the game before installing or recovering textures." }
+        if (intent.action?.startsWith("iso-") == true) {
+            val message = NextIsoTasks.execute(this, intent.action!!, intent.getStringExtra("source") ?: error("ISO selections missing."), cancelled::get) {
+                update(NextTextureInstaller.Progress(it.phase, it.done, it.total, it.detail))
+            }
+            NextTextureTasks.state.value = NextTextureTasks.State(busy = true, kind = "iso", message = message)
+            return
+        }
         val installer = NextTextureInstaller()
         if (intent.action == "recover") {
             update(NextTextureInstaller.Progress("Recovering interrupted installation"))
@@ -171,9 +184,12 @@ class NextTextureInstallService : Service() {
     }
 
     private fun update(progress: NextTextureInstaller.Progress) {
-        val cancellable = progress.phase !in setOf("Installing textures", "Recovering interrupted installation") && !cancelled.get()
-        NextTextureTasks.state.value = NextTextureTasks.state.value.copy(busy = true, cancellable = cancellable, progress = progress)
         val now = android.os.SystemClock.elapsedRealtime()
+        val previous = NextTextureTasks.state.value.progress
+        if (progress.phase == previous.phase && progress.detail == previous.detail && progress.done < progress.total && now - lastStateUpdate < 100) return
+        lastStateUpdate = now
+        val cancellable = progress.phase !in setOf("Installing textures", "Recovering interrupted installation", "Finalizing ISO", "Discarding interrupted ISO build") && !cancelled.get()
+        NextTextureTasks.state.value = NextTextureTasks.state.value.copy(busy = true, cancellable = cancellable, progress = progress)
         if (now - lastNotification >= 1000) {
             getSystemService(NotificationManager::class.java).notify(2702, notification(progress.phase))
             lastNotification = now
@@ -183,7 +199,7 @@ class NextTextureInstallService : Service() {
     private fun notification(text: String): Notification {
         val open = PendingIntent.getActivity(this, 0, Intent(this, com.armsx2.BootSplashActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val builder = NotificationCompat.Builder(this, "next-textures").setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("NCAA NEXT textures").setContentText(text).setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
+            .setContentTitle(if (NextTextureTasks.state.value.kind == "iso") "NCAA NEXT ISO creation" else "NCAA NEXT textures").setContentText(text).setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
         if (NextTextureTasks.state.value.cancellable) {
             val cancel = PendingIntent.getService(this, 1, Intent(this, NextTextureInstallService::class.java).setAction("cancel"), PendingIntent.FLAG_IMMUTABLE)
             builder.addAction(0, "Cancel", cancel)
