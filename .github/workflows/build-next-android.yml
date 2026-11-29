@@ -3,10 +3,6 @@ name: Full ARMSX2 NCAA NEXT Native Build
 on:
   workflow_dispatch:
     inputs:
-      signing_backup_certificate:
-        description: Temporary public certificate for encrypted development-key backup
-        type: string
-        default: ""
       standalone_frontend:
         description: Build the independent NCAA NEXT launcher
         type: boolean
@@ -37,33 +33,7 @@ on:
         default: false
 
 jobs:
-  export-development-key:
-    if: inputs.signing_backup_certificate != ''
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/cache/restore@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: ncaa-next-development-signing-v1
-          fail-on-cache-miss: true
-      - name: Encrypt standalone development key for its owner
-        env:
-          BACKUP_CERTIFICATE: ${{ inputs.signing_backup_certificate }}
-        run: |
-          set -euo pipefail
-          printf '%s' "$BACKUP_CERTIFICATE" | base64 --decode > transfer-certificate.pem
-          keytool -exportcert -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | sha256sum > certificate-sha256.txt
-          grep -q '^5ebc083bc7172d222baed10a4ad5d53d89bcbcab07ddefc739cb77c863aa4fd2 ' certificate-sha256.txt
-          openssl cms -encrypt -binary -aes-256-cbc -in "$HOME/.android/debug.keystore" -out development-key.p7m -outform DER transfer-certificate.pem
-      - uses: actions/upload-artifact@v4
-        with:
-          name: encrypted-standalone-development-key
-          path: |
-            development-key.p7m
-            certificate-sha256.txt
-          retention-days: 1
   build-android:
-    if: inputs.signing_backup_certificate == ''
     name: Build Android APK
     runs-on: ubuntu-24.04
     timeout-minutes: 180
