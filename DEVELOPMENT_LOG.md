@@ -318,3 +318,57 @@ for full evidence and explicit device/gameplay limitations.
 The development signing cache is not durable production signing storage. A
 production release needs independent retained encrypted key material and backup.
 Original emulator production credentials were never read or copied.
+
+## Phase 2 — textures and supplied shield icon, 2026-11-28
+
+User reported that Phase 1 seems to work fine and authorized the next phase.
+Device/test scope was unspecified, so physical acceptance is not inferred.
+User additionally supplied the NCAA NEXT shield PNG for the app icon; its pixels
+are preserved, with Android XML safe-zone padding/masking and a themed fallback.
+The Android-rendered icon preview passed inspection.
+
+Implemented pinned official v17.1 Source ZIP download/import with a complete
+55,640-image inventory (22,645,515,010 bytes), streaming directly into staging on
+the selected volume. The generator handles truncated GitHub tree results.
+Existing/custom files are kept by default; replacement requires explicit consent
+and retains backups. Protected user-customs/hidden paths are not written.
+File hashes, byte limits, ZIP CRC, duplicate/traversal checks and full inventory
+coverage precede commit. A durable write plan supports rollback and process-death
+recovery; game launches/BIOS boots and root changes are blocked during the task.
+The task runs in a foreground service with progress, notification and cancellation.
+An explicit game-scoped button enables texture loading without changing other
+settings. Incremental Git evaluation is documented in PHASE2_TEXTURES.md.
+
+Branch-scoped Actions key caches would break Phase 1 update compatibility.
+Transferred only this standalone app's existing development key using temporary
+owner-only envelope encryption, verified its Phase 1 certificate, retained it in
+an encrypted repository secret and a local backup outside the checkout. The
+temporary workflow was reverted, private transfer key removed and transfer artifact
+deleted. Original emulator production credentials were not read or copied. CI
+now fails on missing/mismatched development key instead of generating a new one.
+
+First passing Phase 2 CI: 46217872929 at c570879, build/audit 303 seconds, all
+14 native libraries identical to the verified RC4 baseline. CI JVM tests: 70
+passed. Windows JVM: 69 passed, 1 symlink-privilege skip. Android API 36 emulator:
+21 passed, 1 optional external-tar-fixture skip, including all 7 new tests. New
+Android tests cover real filesystem moves/recovery, symlinks, a ZIP64 entry-count
+fixture, foreground-service orchestration and icon rendering. Inherited Android
+tests needed updates for existing Settings constructor/global-field/float/shader
+object contracts and optional fixture requirements; production emulation behavior
+was not changed.
+
+The signed update installed over Phase 1 and preserved the shared root. Official
+inventory preflight correctly showed 55,640 missing files and 21.6 GiB staging
+requirement; installation stayed disabled with the emulator's 3.9 GiB free. The
+custom-texture sentinel hash stayed unchanged. No observed release UI crash.
+Complete-pack transfer/installation and physical SD/gameplay tests remain pending.
+See PHASE2_BUILD_RESULTS.md for final hashes, test scope and deliverable evidence.
+
+Final candidate run 46220469390 succeeded from 72ff933 (311-second build/audit).
+All 70 CI JVM tests passed. Downloaded APK SHA-256 is
+06e5a8727ec4e5cb569f0463cabbb1cac34cee94731b2383f51771a560e1246b.
+Independent local APK/DEX/inventory, signature and 4 KB alignment checks passed;
+all 14 native libraries still match RC4. Final signed update installed successfully,
+preserving selected shared root and custom sentinel. Version footer is corrected
+to 0.2.0-phase2. Deliverables are under ignored out/phase2. This final log update
+changes documentation only; full-pack and physical-device acceptance remain open.

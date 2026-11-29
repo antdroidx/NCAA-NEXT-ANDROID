@@ -65,6 +65,8 @@ tested on Android with a synthetic archive exceeding 65,535 entries.
 
 The entire Source ZIP still transfers even when only some files need staging.
 HTTP transfer resume and incremental network updates are not implemented here.
+A user-selected ZIP stays in its original location; the installer does not delete
+user archives.
 
 ## Commit and recovery
 
