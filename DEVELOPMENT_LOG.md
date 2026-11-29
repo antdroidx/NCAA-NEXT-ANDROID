@@ -528,7 +528,7 @@ Texture checks follow the same release choice, resolve immutable tag commits,
 and reuse the bundled inventory or enumerate bounded Git trees with truncated-tree
 fallback. Downloads retain Git blob validation and existing custom-file protections.
 No unattended game replacement or APK updater was added. Standalone CI version
-is now 0.3.3-phase3 / code 7; no signed APK has been distributed for this change.
+is now 0.3.3-phase3 / code 7. Initial local validation did not produce a signed APK.
 
 Validation: Android Kotlin and test compilation passed in the prepared UDF replay
 tree. Gradle NEXT tests: 61 tests, zero failures, two optional fixture tests skipped.
@@ -541,3 +541,15 @@ and payloads (3,820,001,280-byte image). Live texture lookup resolved 55,640 fil
 at e6e7704e288f1703c647028cdf13976d697efee3, shared by v17.1 and v17.2.
 Evidence is under ignored artifacts/release-selection. Physical v17.2 gameplay
 and on-device UI acceptance were not performed for this change.
+
+Online APK build: GitHub Actions run 46322218526 completed successfully for commit
+1cd4c78d7c24458d016f584045626266b47c58c7. CI ran 106 JVM tests with zero
+failures and one optional skip, and passed APK/DEX/native/signing checks. Artifact
+NCAA-NEXT-Android-0.3.3-phase3.apk has SHA-256
+b482ba1ef2ebe742f8d89536b197841e9b67533b324b4b74c0989a4c22906f55.
+It uses the retained development certificate
+5ebc083bc7172d222baed10a4ad5d53d89bcbcab07ddefc739cb77c863aa4fd2,
+matching the 0.3.2 APK, and versionCode 7. All RC4 native hashes match. Downloaded
+and checksum-verified under ignored out/latest-releases-online. This is an
+update-compatible development build, not a production-signed public release.
+Run: https://github.com/antdroidx/NCAA-NEXT-ANDROID/actions/runs/46322218526
