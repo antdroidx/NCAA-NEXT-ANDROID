@@ -615,3 +615,12 @@ skips). Four new regression tests simulate the cold metadata cache miss closing 
 mounted disc, cover shutdown gating, prove an in-flight probe serializes with
 launch, and ensure exceptions release the lock. Physical-device cold-start
 acceptance remains pending. Standalone version is 0.3.5-phase3 / code 9.
+
+Online 0.3.5 build succeeded: run 46328802332, source commit
+256e269af8b0e292aab07574218e46b9e5273ed4. CI ran 117 tests with zero
+failures and one optional skip. APK/DEX/native audits passed. Downloaded and
+checksum-verified APK: out/cold-start-online/NCAA-NEXT-Android-0.3.5-phase3.apk.
+SHA-256: 3f488cc698dca2ebc45cc0d629228d2b5bec69cd3702d413347193d7e89bc083.
+VersionCode 9; retained development signer matches prior builds; all native
+libraries match RC4. Physical first-launch confirmation remains pending.
+https://github.com/antdroidx/NCAA-NEXT-ANDROID/actions/runs/46328802332
