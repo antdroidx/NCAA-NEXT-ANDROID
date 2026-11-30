@@ -1,4 +1,20 @@
-# NCAA NEXT Android
+# NCAA NEXT 27 for Android
+
+This is an ALL-IN-ONE installer and game launcher for NCAA Next 27. 
+
+This app will:
+1. Download and create a NCAA NEXT 27 ISO from the original NCAA 06 Football ISO (user supplied)
+2. Download and Update Texture Graphics assets from NCAA NEXT 27 GitHub Repo
+3. Automatically set up required PS2 settings, and simplify user settings for emulation
+4. Launch Game directly from App Launcher
+
+The App is both an installer, updater, and emulator all-in-one!
+
+Created with the help of CODEX AI tools using source from NCAA Next 27 tools.
+
+----
+
+AI NOTES:
 
 A standalone NCAA NEXT launcher using the ARMSX2 Extended 0.2.5-RC4 engine.
 Application ID: `org.ncaanext.android`. It installs alongside ARMSX2 Extended.
