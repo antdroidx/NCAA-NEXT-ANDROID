@@ -15,7 +15,7 @@ class NextIsoBuilderTest {
     private val mods = linkedMapOf("SLUS_212.14" to "modded".toByteArray(), "DATA/NEW.DAT" to "new asset".toByteArray())
     private fun entries(files: Map<String, ByteArray>) = files.map { NextIsoFile(it.key, it.value.size.toLong(), sha(it.value)) }
     private fun archive() = ByteArrayOutputStream().also { out -> ZipOutputStream(out).use { zip -> mods.forEach { (path, bytes) ->
-        zip.putNextEntry(ZipEntry("installer/mod/$path")); zip.write(bytes); zip.closeEntry()
+        zip.putNextEntry(ZipEntry("installer/mod/$path").apply { time = 0 }); zip.write(bytes); zip.closeEntry()
     } } }.toByteArray()
     private fun recipe(zip: ByteArray = archive()) = NextIsoRecipe(entries(original), entries(mods), zip.size.toLong(), sha(zip))
     private fun source(root: File, files: Map<String, ByteArray> = original): File = File(root, "original.iso").apply {
@@ -111,6 +111,23 @@ class NextIsoBuilderTest {
             it.write(byteArrayOf(0, 8, 0, 0, 0, 0, 8, 0))
         }
         assertThrows(IllegalArgumentException::class.java) { FileInputStream(source).use { NextIso9660.validateAuthoredBootMedia(it.channel) } }
+    }
+    @Test fun udfBridgeSharesIsoExtentsAndRejectsMissingOrCorruptMetadata() = fixture { _, source ->
+        FileInputStream(source).use { assertTrue(NextUdfBridge.matchesIso(it.channel)) }
+        // Optional CI export contains synthetic fixture bytes only; independently decoded by pycdlib.
+        System.getenv("NEXT_UDF_AUDIT_FIXTURE")?.let { source.copyTo(File(it)) }
+        java.io.RandomAccessFile(source, "rw").use { it.seek(19L * 2048 + 1); it.write("BROKE".toByteArray()) }
+        assertThrows(IllegalArgumentException::class.java) { FileInputStream(source).use { NextIso9660.validateAuthoredBootMedia(it.channel) } }
+        java.io.RandomAccessFile(source, "rw").use {
+            it.seek(19L * 2048 + 1); it.write("NSR02".toByteArray())
+            it.seek(256L * 2048 + 8); it.write(0); it.write(0)
+        }
+        FileInputStream(source).use { assertFalse(NextUdfBridge.matchesIso(it.channel)) }
+    }
+    @Test fun udfHandlesEmptyFilesAndDirectoriesSpanningSectors() = fixture { root, _ ->
+        val many = (1..100).associate { "DATA/FILE_${it.toString().padStart(3, '0')}.DAT" to byteArrayOf(it.toByte()) } + ("DATA/EMPTY.DAT" to byteArrayOf())
+        val image = source(root, original + many)
+        FileInputStream(image).use { assertTrue(NextUdfBridge.matchesIso(it.channel)) }
     }
     @Test fun completeUserSuppliedOriginalAndOfficialInstaller() {
         val base = System.getenv("NEXT_ISO_FIXTURE_ROOT")

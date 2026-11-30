@@ -150,7 +150,8 @@ class NextIsoDeviceTest {
             val path = runtime.prefs.getString(NextIsoTasks.LAST_OUTPUT, null)
             assertNotNull(NextTextureTasks.state.value.message, path)
             val file = File(path!!); assertTrue(file.isFile)
-            assertEquals(3816511488L, file.length())
+            assertEquals(3817193472L, file.length())
+            FileInputStream(file).use { assertTrue("UDF/ISO payload extents must agree", NextUdfBridge.matchesIso(it.channel)) }
             val fd = android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
             assertEquals(NextInstallation.SERIAL, kr.co.iefriends.pcsx2.NativeApp.getGameSerialFromFd(fd.detachFd())?.substringAfterLast(':'))
             assertEquals("save", sentinel.readText()); assertTrue(NextIsoBuilder.pending(root).isEmpty())

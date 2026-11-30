@@ -479,3 +479,38 @@ attempts failed initialization or crashed. Host Vulkan plus interpreter mode
 loaded CRC 19430209 but screenshots showed black output and stalled frame counts.
 No visible game, gameplay, or physical-device success claimed. Native state/CRC
 checks alone are explicitly insufficient; game boot remains an open acceptance item.
+
+## 2026-11-29 — missing DVD UDF filesystem
+
+User confirmed a fresh 0.3.1-created image reaches BIOS setup/browser, while an
+ImgBurn image boots in the same app. Compared the original, working NEXT27.ISO and
+generated image: the writer omitted UDF entirely. Added a UDF 1.02 bridge sharing
+ISO9660 payload extents, bounded pre-finalization namespace/extent checks, and a
+rebuild guard for older authored ISO-only images. No emulator core changes.
+
+JVM 92 passed/2 skipped; Python 17 passed/2 skipped; Android 25 passed/5 opt-in
+skips. Full Android service creation passed in 126.359s. Host/Android image SHA-256
+cf44862cb33b9526d60b43787afabf3af17345fa7a230adf17f8ee0a218b013f matches.
+Independent pycdlib decoded and hashed all 82 UDF files against ISO9660; all match.
+Synthetic independent-reader validation added to CI; deterministic ZIP timestamps
+fix a fixture-only intermittent hash mismatch. Fresh source replay matches.
+
+Built signed 0.3.2-phase3/code 6, 50,806,145 bytes, SHA-256
+bdd464c9c7c669ab3b676634a24f7e3117521e7911faa89e04d72093484130db.
+Package, signature, alignment, manifests, DEX and unchanged RC4 library audit passed.
+Detailed architecture, evidence and remaining actual-boot acceptance: UDF_BOOT_FIX.md.
+
+The 90-second corrected-image AVD attempt loaded the ELF and presented startup
+frames but then stalled at 241 frames. Visual review still showed black output.
+Basic state/frame assertions passed; that does not satisfy actual-game acceptance.
+Do not mark the UDF correction as physical-device boot verified.
+
+## 2026-11-29 — user confirms UDF creator works; desktop extraction
+
+User reported "this worked" with 0.3.2 after the UDF correction. Record successful
+user-reported boot; device/model/renderer and gameplay duration remain unspecified.
+The agent's AVD black-screen result remains documented; no agent physical-device
+test is claimed. The user requested a separate desktop tool, named PS2-ISO-Builder,
+then clarified add/remove/replace editing of existing ISO contents. Independent
+source repository: https://github.com/antdroidx/PS2-ISO-Builder. The desktop code
+reuses the working ISO/UDF creator; Android emulator/native code is unchanged.
