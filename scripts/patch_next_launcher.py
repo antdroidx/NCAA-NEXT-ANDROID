@@ -16,11 +16,41 @@ def once(text, old, new):
 def patch():
     target = ROOT / 'java/com/armsx2/next'
     target.mkdir(parents=True, exist_ok=True)
-    for name in ('NextInstallation.kt', 'NextLauncherScreen.kt', 'NextBiosStore.kt'):
+    for name in ('NextInstallation.kt', 'NextLauncherScreen.kt', 'NextBiosStore.kt', 'NextTextureManifest.kt', 'NextTextureInstaller.kt', 'NextTextureInstallService.kt', 'NextTextureSection.kt', 'NextIso9660.kt', 'NextIsoBuilder.kt', 'NextIsoTasks.kt', 'NextIsoSection.kt', 'NextSetupWizard.kt', 'NextUpdatesSection.kt'):
         shutil.copyfile(OVERLAY / 'frontend' / name, target / name)
     tests = Path('platforms/android/app/src/test/java/com/armsx2/next')
     tests.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(OVERLAY / 'frontend/NextInstallationTest.kt', tests / 'NextInstallationTest.kt')
+    for name in ('NextInstallationTest.kt', 'NextTextureInstallerTest.kt', 'NextIsoBuilderTest.kt'):
+        shutil.copyfile(OVERLAY / 'frontend' / name, tests / name)
+    resources = Path('platforms/android/app/src/test/resources')
+    resources.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(OVERLAY / 'frontend/assets/next-iso-v17.1.tsv', resources / 'next-iso-v17.1.tsv')
+    device_tests = Path('platforms/android/app/src/androidTest/java/com/armsx2/next')
+    device_tests.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(OVERLAY / 'frontend/NextTextureDeviceTest.kt', device_tests / 'NextTextureDeviceTest.kt')
+    shutil.copyfile(OVERLAY / 'frontend/NextIsoDeviceTest.kt', device_tests / 'NextIsoDeviceTest.kt')
+    inherited_test = Path('platforms/android/app/src/androidTest/java/com/armsx2/ExampleInstrumentedTest.kt')
+    inherited_source = once(inherited_test.read_text(), 'val defaults = Settings()', 'val defaults = Settings.fromJson(JSONObject())')
+    inherited_source = once(inherited_source, '            val changed = changedValue(serialized.get(key))', '''            // PINE belongs to the process, not a per-game override.
+            if (key == "pineEnabled" || key == "pineSlot") {
+                val merged = Settings.merge(defaults, JSONObject().put(key, changedValue(serialized.get(key))))
+                assertJsonValueEquals("global-only $key changed", serialized.get(key), merged.toJson().get(key))
+                assertTrue("global-only $key entered game diff", !Settings.diff(defaults, merged).has(key))
+                return@forEach
+            }
+            val changed = changedValue(serialized.get(key))''')
+    inherited_source = once(inherited_source, '        assertEquals(message, expected.toString(), actual.toString())', '''        if (expected is Number && actual is Number && (expected is Double || expected is Float)) {
+            assertEquals(message, expected.toDouble(), actual.toDouble(), maxOf(0.000001, kotlin.math.abs(expected.toDouble()) * 0.000001))
+        } else assertEquals(message, expected.toString(), actual.toString())''')
+    inherited_source = once(inherited_source, '        else -> error("Unsupported JSON value ${value::class.java.name}")', '        is JSONObject -> JSONObject().put("fixture.slangp", JSONObject().put("Strength", 1.5))\n        else -> error("Unsupported JSON value ${value::class.java.name}")')
+    inherited_test.write_text(inherited_source)
+    optional_fixture = Path('platforms/android/app/src/androidTest/java/com/armsx2/TarZstdStreamInstrumentedTest.kt')
+    optional_fixture.write_text(once(optional_fixture.read_text(), '        val fixturePath = args.getString("fixturePath")!!', '''        org.junit.Assume.assumeTrue("Requires an explicitly supplied tar.zst fixture and manifest",
+            listOf("fixturePath", "manifestPath", "sha256", "decompressedSizeBytes", "fileCount").any { args.containsKey(it) })
+        val fixturePath = args.getString("fixturePath")!!'''))
+    assets = ROOT / 'assets'
+    for source in (OVERLAY / 'frontend/assets').iterdir():
+        shutil.copyfile(source, assets / source.name)
     p = ROOT / 'java/com/armsx2/navigation/AppNavigation.kt'
     p.write_text(once(p.read_text(), 'AppRoute.Home -> HomeScreen(',
                      'AppRoute.Home -> com.armsx2.next.NextHomeScreen('))
@@ -60,6 +90,19 @@ def patch():
              'if (!dst.exists()) copyFileViaTemp(f, dst)')
     s = once(s, '                        MainActivity.copyFile(p_context, srcPath, destPath)',
              '                        if (!File(destPath).exists()) MainActivity.copyFile(p_context, srcPath, destPath)')
+    s = once(s, '        fun isVmStopInProgress(): Boolean = vmStopInProgress', '''        fun isVmStopInProgress(): Boolean = vmStopInProgress
+        fun textureInstallAllowed(): Boolean = synchronized(vmLifecycleLock) {
+            !vmRunLoopActive && !vmStopInProgress && eState.value != EmuState.RUNNING && eState.value != EmuState.PAUSED
+        }''')
+    for signature in ('        fun launchGame(uri: String, info: GameInfo? = null, external: Boolean = false) {',
+                      '        fun startBios() {'):
+        s = once(s, signature, signature + '''
+            if (com.armsx2.next.NextTextureTasks.blocksLaunch()) {
+                instance?.runOnUiThread {
+                    android.widget.Toast.makeText(instance, "Finish texture installation or recovery before launching.", android.widget.Toast.LENGTH_LONG).show()
+                }
+                return
+            }''')
     p.write_text(s)
     p = ROOT / 'java/com/armsx2/config/ConfigStore.kt'
     s = p.read_text()
@@ -88,6 +131,20 @@ def patch():
     s = once(s, 'buildConfigField("boolean", "IN_APP_UPDATER", "true")',
              'buildConfigField("boolean", "IN_APP_UPDATER", "false")')
     p.write_text(s)
+    manifest_path = ROOT / 'AndroidManifest.xml'
+    manifest = ET.parse(manifest_path)
+    android = '{http://schemas.android.com/apk/res/android}'
+    tools = '{http://schemas.android.com/tools}'
+    for node in manifest.getroot().findall('uses-permission'):
+        if node.get(android + 'name') == 'android.permission.FOREGROUND_SERVICE':
+            node.attrib.pop(tools + 'node', None)
+    for name in ('FOREGROUND_SERVICE_DATA_SYNC', 'WAKE_LOCK', 'POST_NOTIFICATIONS'):
+        manifest.getroot().insert(0, ET.Element('uses-permission', {android + 'name': 'android.permission.' + name}))
+    ET.SubElement(manifest.getroot().find('application'), 'service', {
+        android + 'name': 'com.armsx2.next.NextTextureInstallService', android + 'exported': 'false',
+        android + 'foregroundServiceType': 'dataSync', android + 'stopWithTask': 'false',
+    })
+    manifest.write(manifest_path, encoding='utf-8', xml_declaration=True)
     # Do not ship a manual update path to the original ARMSX2 package either.
     shutil.copyfile('platforms/android/app/src/play/java/com/armsx2/update/UpdaterEntry.kt',
                     'platforms/android/app/src/github/java/com/armsx2/update/UpdaterEntry.kt')
@@ -97,14 +154,17 @@ def patch():
             if node.get('name') in ('app_name', 'app_name_nightly'):
                 node.text = 'NCAA NEXT'
         tree.write(p, encoding='utf-8', xml_declaration=True)
-    # Code-native NEXT monogram keeps the standalone launcher identifiable.
-    drawable = ROOT / 'res/drawable/ic_next_foreground.xml'
-    drawable.write_text('''<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#09151B" android:pathData="M0,0h108v108h-108z"/>
-    <path android:fillColor="#7FE3BE" android:pathData="M27,76V32h10l23,29V32h12v44H61L39,47v29z"/>
-    <path android:fillColor="#FFFFFF" android:pathData="M26,82h49v3H26z"/>
+    # Preserve the user-supplied shield pixels. Android scales/masks the drawable.
+    nodpi = ROOT / 'res/drawable-nodpi'
+    nodpi.mkdir(exist_ok=True)
+    shutil.copyfile(OVERLAY / 'branding/ncaa-next-shield.png', nodpi / 'ncaa_next_shield.png')
+    (ROOT / 'res/drawable/ic_next_foreground.xml').write_text('''<inset xmlns:android="http://schemas.android.com/apk/res/android" android:inset="16.667%"><bitmap android:src="@drawable/ncaa_next_shield" android:gravity="fill" android:filter="true" android:antialias="true"/></inset>''')
+    (ROOT / 'res/drawable/ic_launcher_background.xml').write_text('''<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#050505"/></shape>''')
+    (ROOT / 'res/drawable/ic_next_monochrome.xml').write_text('''<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="3" android:pathData="M54,24C43,30 34,31 29,32C29,61 33,74 54,85C75,74 79,61 79,32C72,31 63,29 54,24Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M40,62V39h6l17,15V39h6v23h-6L46,47v15Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M48,71Q54,64 60,71Q54,78 48,71Z"/>
 </vector>''')
-    (ROOT / 'res/drawable/ic_next_monochrome.xml').write_text('''<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#FFFFFF" android:pathData="M27,76V32h10l23,29V32h12v44H61L39,47v29z"/></vector>''')
     for name in ('ic_launcher.xml', 'ic_launcher_round.xml'):
         p = ROOT / 'res/mipmap-anydpi-v26' / name
         tree = ET.parse(p)

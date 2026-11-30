@@ -318,3 +318,140 @@ for full evidence and explicit device/gameplay limitations.
 The development signing cache is not durable production signing storage. A
 production release needs independent retained encrypted key material and backup.
 Original emulator production credentials were never read or copied.
+
+## Phase 2 — textures and supplied shield icon, 2026-11-28
+
+User reported that Phase 1 seems to work fine and authorized the next phase.
+Device/test scope was unspecified, so physical acceptance is not inferred.
+User additionally supplied the NCAA NEXT shield PNG for the app icon; its pixels
+are preserved, with Android XML safe-zone padding/masking and a themed fallback.
+The Android-rendered icon preview passed inspection.
+
+Implemented pinned official v17.1 Source ZIP download/import with a complete
+55,640-image inventory (22,645,515,010 bytes), streaming directly into staging on
+the selected volume. The generator handles truncated GitHub tree results.
+Existing/custom files are kept by default; replacement requires explicit consent
+and retains backups. Protected user-customs/hidden paths are not written.
+File hashes, byte limits, ZIP CRC, duplicate/traversal checks and full inventory
+coverage precede commit. A durable write plan supports rollback and process-death
+recovery; game launches/BIOS boots and root changes are blocked during the task.
+The task runs in a foreground service with progress, notification and cancellation.
+An explicit game-scoped button enables texture loading without changing other
+settings. Incremental Git evaluation is documented in PHASE2_TEXTURES.md.
+
+Branch-scoped Actions key caches would break Phase 1 update compatibility.
+Transferred only this standalone app's existing development key using temporary
+owner-only envelope encryption, verified its Phase 1 certificate, retained it in
+an encrypted repository secret and a local backup outside the checkout. The
+temporary workflow was reverted, private transfer key removed and transfer artifact
+deleted. Original emulator production credentials were not read or copied. CI
+now fails on missing/mismatched development key instead of generating a new one.
+
+First passing Phase 2 CI: 46217872929 at c570879, build/audit 303 seconds, all
+14 native libraries identical to the verified RC4 baseline. CI JVM tests: 70
+passed. Windows JVM: 69 passed, 1 symlink-privilege skip. Android API 36 emulator:
+21 passed, 1 optional external-tar-fixture skip, including all 7 new tests. New
+Android tests cover real filesystem moves/recovery, symlinks, a ZIP64 entry-count
+fixture, foreground-service orchestration and icon rendering. Inherited Android
+tests needed updates for existing Settings constructor/global-field/float/shader
+object contracts and optional fixture requirements; production emulation behavior
+was not changed.
+
+The signed update installed over Phase 1 and preserved the shared root. Official
+inventory preflight correctly showed 55,640 missing files and 21.6 GiB staging
+requirement; installation stayed disabled with the emulator's 3.9 GiB free. The
+custom-texture sentinel hash stayed unchanged. No observed release UI crash.
+Complete-pack transfer/installation and physical SD/gameplay tests remain pending.
+See PHASE2_BUILD_RESULTS.md for final hashes, test scope and deliverable evidence.
+
+Final candidate run 46220469390 succeeded from 72ff933 (311-second build/audit).
+All 70 CI JVM tests passed. Downloaded APK SHA-256 is
+06e5a8727ec4e5cb569f0463cabbb1cac34cee94731b2383f51771a560e1246b.
+Independent local APK/DEX/inventory, signature and 4 KB alignment checks passed;
+all 14 native libraries still match RC4. Final signed update installed successfully,
+preserving selected shared root and custom sentinel. Version footer is corrected
+to 0.2.0-phase2. Deliverables are under ignored out/phase2. This final log update
+changes documentation only; full-pack and physical-device acceptance remain open.
+
+## November 28, 2026 — selective repair and Phase 3/4 start
+
+User reported 204 missing, 5 conflicting, 55,431 matching textures and a transfer
+that appeared to process the entire pack. Confirmed 0.2.0 only selected staging;
+the network path still downloaded and verified the full Source ZIP. Added pinned
+raw individual-file downloads for partial installs, selected-file progress and
+explicit transfer disclosure. Default repairs never request conflicts/matches;
+every selected response is length/hash checked before the existing journaled
+commit. Full-set installs retain the ZIP path. No archive fallback on network
+failure. Original saves/settings/protected custom paths retain existing safeguards.
+
+New regression reproduces the exact 204/5/55431 plan and verifies only 204 requests;
+also covers approved backups, hash/truncation/oversize rejection, interruption,
+cancellation and URL escaping. Local JVM: 75 passed, 1 symlink privilege skip.
+Android API 36 emulator: 22 passed, 1 optional external-fixture skip. This includes
+a live GitHub foreground-service selective repair: one official image downloaded
+and verified, conflicting local file preserved. Python: 16 passed, 2 host-C++ skips.
+
+Phase 3 started with verified v17.1 installer audit and a read-only ISO9660 comparison
+tool. Supplied original: 364 files; NEXT27.ISO: 85, 20 changed contents, 279 removed,
+all retained files relocated. Official installer is overlay/rebuild, not binary diff.
+17 of 22 mod files match the example; five differ including executable, so the
+example is not a canonical v17.1 output. Original images remain untouched and
+unbundled. Phase 4 starts with an optional launcher setup checklist. Full creation,
+automated wizard, measured SoC profiles and update channels remain open, detailed
+in PHASE3_4_DEVELOPMENT.md. No physical-device test or full-pack install claimed.
+
+Final 0.2.1 local signed release built in 85 seconds; SHA-256
+56f94efbb354978e81a6299ef90f0cc2549461148fcfa968a7fcc68db2f18251.
+APK/DEX/inventory, signing and alignment checks passed with all 14 native hashes
+unchanged. Update installed over 0.2.0, retained shared root/custom sentinel;
+setup guide verified in release UI. Detailed evidence and limitations:
+PHASE2_SELECTIVE_REPAIR_RESULTS.md. No new Actions run claimed for this local APK.
+
+## November 28, 2026 — Phase 3 builder and Phase 4 guided flow
+
+Implemented a bounded Kotlin ISO9660 reader/writer, pinned metadata-only recipe,
+verified installer extraction, direct original-extent streaming, independent new
+output folders, full output hash checks, progress/cancellation and interrupted-build
+discard. Original ISO/installer are read in place; copyrighted payloads/BIOS remain
+unbundled. Official v17.1 payloads resolve the supplied NEXT27.ISO discrepancies;
+82 files are expected after official removals. No Windows executable or emulator
+core changes. A reordered original-layout regression passes.
+
+Full host reconstruction and separate Android foreground-service reconstruction
+produced identical 3,816,511,488-byte images, SHA-256
+dbac2e696d165f1a193624ad8db3abf9b8f6f7d8a3c7dfe4f2ebe864f4f3c5c3.
+Independent Python parsing verified all 82 lengths/hashes; original system area
+preserved. Full Android service test passed in 148.863s, native SLUS-21214 recognition
+passed, save sentinel retained and staging removed. Android service cancellation
+passed in 3.596s and verifies service teardown after the newer cancellation command.
+UI state updates are throttled; integrity/cancellation checks remain per read.
+
+Phase 4 adds persistent import/create mode and six-step setup, selected-root folder
+detection, reused adoption consent/native pickers, optional textures and independent
+app/game/texture availability checks. Checks never apply updates or settings.
+Manual performance controls remain authoritative; measured SoC profiles are pending.
+
+Final regression: JVM 85 passed/2 skips (87), Android 25 passed/4 optional skips (29),
+Python 16 passed/2 host-C++ skips (18); separate full host and Android creation tests
+also passed. Initial low-space fixtures were rerun on a dedicated 16 GiB emulator.
+The first long Android build was intentionally stopped to address excessive inflater
+progress updates; next-run owned-staging cleanup and successful rebuild were observed.
+An optional boot smoke test FAILED at the unchanged EMULATOR_UNSUPPORTED guard;
+it requests physical hardware. No boot/gameplay success or physical test claimed.
+
+Signed release 0.3.0-phase3/code 4 built locally with retained development signer.
+Final build 88s, APK SHA-256
+0f9756cfb46048533d10d8b904ef88c50200f9607005b1c4828d510532ab6051.
+All 14 native hashes match RC4, 205,732 DEX invokes audited, both metadata manifest
+digests and signature/4 KB alignment checks passed. Fresh pinned upstream overlay
+replay passed and all 16 Kotlin/asset inputs match the compiled tree. No new Actions
+run claimed. Actual release UI validated SAF original/ZIP/output selections,
+364-file/6.5 GiB preflight, creation consent, cold-restart wizard resume, memcards
+detection/sentinel preservation, and independent live update responses. Detailed
+results and remaining physical-device/SD/gameplay/profile acceptance are documented
+in PHASE3_BUILD_RESULTS.md and PHASE3_4_DEVELOPMENT.md. APK is under out/phase3.
+
+Final signed install-r upgrade from 0.2.1/code 3 to 0.3.0/code 4 passed in the
+original QA emulator. Selected shared root /storage/emulated/0/Download/NEXT-QA
+and the custom-texture sentinel SHA-256 0a9cd4cd...cb2a404 were preserved. No
+observed release crash in the upgrade/launcher flow.

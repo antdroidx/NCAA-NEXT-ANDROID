@@ -17,22 +17,33 @@
 
 ## Phase 2 — textures
 
-- [ ] GitHub Source ZIP installation with staging, traversal protection, storage
+- [x] GitHub Source ZIP installation with staging, traversal protection, storage
       estimates, cancellation and collision review.
-- [ ] Preserve custom overrides; installation manifest and rollback/recovery.
-- [ ] Compare incremental Git checkout/update costs against manifest downloads.
+- [x] Preserve custom overrides; installation manifest and rollback/recovery.
+- [x] Compare incremental Git checkout/update costs against manifest downloads.
+- [x] Repair partial installations with pinned individual-file downloads, accurate
+      selected-file progress and explicit full-ZIP transfer disclosure.
+
+- [ ] Full official-pack installation and NEXT gameplay acceptance on physical storage.
 
 ## Phase 3 — Android ISO creation
 
-- [ ] Audit official v17.1 installer files and ISO creator dependencies/licensing.
-- [ ] Validate original image; patch to a separate output with progress and cancellation.
-- [ ] Verify output and retain original until the user chooses to remove it.
+- [x] Start official v17.1 installer audit and read-only original/patched ISO comparison.
+- [x] Establish file-based overlay/rebuild approach; do not require identical dump layout.
+- [x] Audit official v17.1 installer; implement ISO9660 in Kotlin without bundling Windows tools.
+- [x] Use the verified official payload as the release reference; retain supplied NEXT27.ISO as an example.
+- [x] Validate logical original content; rebuild a separate image with progress and cancellation.
+- [x] Verify every output file and keep original; owned staging cleanup and interrupted-build discard.
+- [ ] Physical-device boot/gameplay and SD-card interruption acceptance.
 
 ## Phase 4 — guided installation and profiles
 
-- [ ] Automated setup wizard with existing-installation detection.
+- [x] Add optional setup guide/checklist using current selections and accessibility checks.
+- [x] Resumable guided setup with existing-folder detection and import/create routes.
+- [ ] Fully automated asset acquisition and expanded installation discovery.
 - [ ] SoC profiles backed by measured device evidence; full manual overrides.
-- [ ] Separate app/game/texture update channels and compatibility metadata.
+- [x] Separate app/game/texture availability checks and pinned compatibility metadata.
+- [ ] Reviewed update application flows beyond current pinned release; measured profile catalog.
 
 ## Phase 5 — maintenance
 

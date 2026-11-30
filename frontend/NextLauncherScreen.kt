@@ -71,10 +71,13 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var version by remember { mutableIntStateOf(0) }
-    var busy by remember { mutableStateOf(false) }
+    var localBusy by remember { mutableStateOf(false) }
+    val textureTask by NextTextureTasks.state.collectAsState()
+    val busy = localBusy || textureTask.busy
     var error by remember { mutableStateOf<String?>(null) }
     var isoCandidate by remember { mutableStateOf<Pair<Uri, String>?>(null) }
     var rootCandidate by remember { mutableStateOf<String?>(null) }
+    var showSetupGuide by rememberSaveable { mutableStateOf(false) }
     // Recheck permission and media after returning from Android settings or the picker.
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
@@ -85,10 +88,10 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
         onDispose { lifecycle.removeObserver(observer) }
     }
     fun task(block: suspend () -> Unit) {
-        busy = true
+        localBusy = true
         scope.launch {
             try { block() } catch (e: Throwable) { error = e.message ?: "Selection failed. Please try again." }
-            finally { busy = false; version++ }
+            finally { localBusy = false; version++ }
         }
     }
     val isoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -118,7 +121,14 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
     val dataPath = Runtime.systemDirPosix()
     val biosName = Runtime.bios.value?.let { "Selected (${java.io.File(it).name.take(18)}...)" }
     val restartNeeded = Runtime.nativeReady.value && Runtime.currentInitDataRoot() != dataPath
-    val ready = remember(version, Runtime.systemDir.value, Runtime.bios.value) { NextInstallation.ready(context) }
+    val ready = remember(version, Runtime.systemDir.value, Runtime.bios.value, textureTask.busy) { NextInstallation.ready(context) }
+    fun selectDataFolder() {
+        try {
+            if (Build.VERSION.SDK_INT >= 30 && !NextInstallation.hasStoragePermission()) permissionLauncher.launch(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}")))
+            else if (Build.VERSION.SDK_INT < 30 && androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) legacyPermission.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            else folderPicker.launch(null)
+        } catch (e: Exception) { error = "Cannot open storage settings: ${e.message}" }
+    }
 
     Surface(color = Color(0xFF09151B), contentColor = Color(0xFFEAF2F4)) {
         Column(
@@ -129,6 +139,13 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
             Text("27  /  ANDROID", fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Text("Your team. Your dynasty.", style = MaterialTheme.typography.headlineSmall)
             Text("Play your existing NEXT 27 v17.1 installation with the ARMSX2 Extended engine.")
+            NextButton(onClick = { showSetupGuide = !showSetupGuide }) {
+                Text(if (showSetupGuide) "Hide setup guide" else "Setup guide")
+            }
+            if (showSetupGuide) NextSetupWizard(dataPath, isoName, biosName, ready, busy || restartNeeded,
+                onFolder = ::selectDataFolder, onIso = { isoPicker.launch(arrayOf("*/*")) }, onBios = { biosPicker.launch(arrayOf("*/*")) },
+                onCreated = { version++ }, onClose = { showSetupGuide = false })
+            if (!showSetupGuide) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("GAME DAY", style = MaterialTheme.typography.labelLarge)
@@ -136,7 +153,7 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
                     NextButton(onClick = { isoPicker.launch(arrayOf("*/*")) }, enabled = !busy) {
                         Text(if (isoName == null) "Select patched ISO" else "Change patched ISO")
                     }
-                    Text("The original game ISO cannot be patched in this version. Game images stay in their current location.",
+                    Text("Use Setup guide to create a patched image from an original game. Existing game images stay in their current location.",
                         style = MaterialTheme.typography.bodySmall)
                     NextButton(
                         onClick = {
@@ -173,7 +190,10 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
                     Text("Supply your own BIOS. A small validated copy is kept by the app for reliable loading.", style = MaterialTheme.typography.bodySmall)
                 }
             }
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            NextTextureSection(dataPath = dataPath, blocked = localBusy || restartNeeded)
+            NextUpdatesSection(blocked = busy)
+            }
+            if (localBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (!ready && !busy) Text("Select a readable patched ISO, BIOS and writable data folder to continue.")
             if (restartNeeded) {
                 Text("The data folder changed. Restart to use the selected installation.")
@@ -185,7 +205,7 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
             } else if (ready && !restartNeeded) {
                 NextButton(onClick = { Runtime.finishSetup() }, enabled = !busy) { Text("Finish setup & open emulator settings") }
             }
-            Text("NCAA NEXT 0.1.0 • RC4 engine\nSettings, GPU drivers, controller mapping, touch controls, memory cards and save states remain available.",
+            Text("NCAA NEXT ${com.armsx2.BuildConfig.VERSION_NAME} • RC4 engine\nSettings, GPU drivers, controller mapping, touch controls, memory cards and save states remain available.",
                 style = MaterialTheme.typography.bodySmall)
         }
     }
@@ -218,7 +238,7 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
 }
 
 @Composable
-private fun NextButton(
+internal fun NextButton(
     onClick: () -> Unit,
     enabled: Boolean = true,
     modifier: Modifier = Modifier,

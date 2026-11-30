@@ -1,0 +1,14 @@
+{
+  "repository": "ncaanext/ncaa-next-27",
+  "game_release": "v17.1",
+  "commit": "e6e7704e288f1703c647028cdf13976d697efee3",
+  "archive_url": "https://codeload.github.com/ncaanext/ncaa-next-27/zip/e6e7704e288f1703c647028cdf13976d697efee3",
+  "file_count": 55640,
+  "texture_bytes": 22645515010,
+  "repository_replacement_bytes": 22657033974,
+  "manifest_sha256": "4389ca8ea429164c55844134852da0a1739381acd4d0f57cf012bb54af73e17b",
+  "protected_paths": [
+    "user-customs",
+    "hidden directories"
+  ]
+}

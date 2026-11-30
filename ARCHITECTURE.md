@@ -90,8 +90,9 @@ migration from selecting a shared folder.
 ## Build and updates
 
 Keep the pinned core and existing ccache restore keys. Cache Gradle downloads and
-preserve local build directories for incremental work. Development builds use an
-explicit cached development key and record the actual signer. Production still
+preserve local build directories for incremental work. Development builds restore an
+explicit retained development key from an encrypted repository secret, pin its
+certificate and record the actual signer. Production still
 requires configured encrypted secrets; development APKs are not production releases.
 Retain Settings bytecode and packaged DEX audits.
 
@@ -99,19 +100,24 @@ Disable the inherited ARMSX2 application updater in the standalone build. Future
 application, game and texture update channels must be separate and must validate
 package/signature, version and installation destinations independently.
 
-## Future installation services
+## Installation services and remaining work
 
 1. Source ZIP texture install: download to staging, validate archive paths and
    available space, detect the archive's top-level directory, show collisions,
    preserve custom textures, then commit into the selected root.
 2. Evaluate incremental Git: measure checkout/index size, memory, Android-native
    library support and conflict behavior before choosing Git over file manifests.
-3. ISO creation: audit the official v17.1 installer and ISO creator's filesystem,
-   executable/tool and patch requirements; stage a new output ISO and leave the
-   original untouched. The supplied local original ISO is input for this future
-   phase, not a prepatched NEXT image or an application asset.
-4. Wizard/profiles/repair: build on the same installation model, use explicit
-   manual overrides, and make backups before any repair or replacement.
+3. ISO creation: `NextIso9660` and `NextIsoBuilder` implement bounded logical reads,
+   release-hash-verified overlay staging, sequential writing and full output-file
+   verification. A separate exclusively owned build directory holds partial output
+   and recoverable staging. Input ISO/ZIP stay in place. `NextIsoTasks` uses the
+   existing foreground installer service and launch/root guards; no emulator core
+   or Windows tool is changed/used. See PHASE3_4_DEVELOPMENT.md for format limits.
+4. Guided setup persists mode/step and detects existing installation folders under
+   the selected root. It reuses consent-based adoption and native game/BIOS checks.
+   Update availability queries are separate for app/game/textures; checks do not
+   install content or alter pinned compatibility. Measured profiles and automatic
+   update/repair application remain future work; manual overrides stay authoritative.
 
 ## Verification limits
 
@@ -119,4 +125,4 @@ CI compilation, host tests, APK metadata/signature/DEX audits and emulator UI
 checks are distinct from physical ARM64 gameplay tests. NEXT 27 v17.1 gameplay,
 SD-card behavior, driver performance, touch/controller input, Close/Reset and
 save persistence require a physical-device acceptance pass. Record actual results
-in DEVELOPMENT_LOG.md and PHASE1_BUILD_RESULTS.md.
+in DEVELOPMENT_LOG.md and the corresponding phase build-results document.

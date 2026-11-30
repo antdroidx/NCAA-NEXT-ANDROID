@@ -14,13 +14,20 @@ tools = Path(sys.argv[2]).resolve()
 suffix = '.exe' if sys.platform == 'win32' else ''
 manifest = subprocess.run([str(tools / ('aapt' + suffix)), 'dump', 'badging', str(apk)],
                           capture_output=True, text=True, check=True).stdout
-for expected in ("name='org.ncaanext.android'", "versionCode='1'", "versionName='0.1.0-phase1'",
+for expected in ("name='org.ncaanext.android'", "versionCode='4'", "versionName='0.3.0-phase3'",
                  "application-label:'NCAA NEXT'", "launchable-activity: name='com.armsx2.BootSplashActivity'"):
     assert expected in manifest, expected
 assert 'application-debuggable' not in manifest
 baseline = json.loads((Path(__file__).resolve().parents[1] / 'baseline/rc4.json').read_text())
+texture_metadata = json.loads((Path(__file__).resolve().parents[1] / 'frontend/assets/next-textures-v17.1.json').read_text())
 reports = {}
 with zipfile.ZipFile(apk) as z, tempfile.TemporaryDirectory() as tmp:
+    texture_manifest = z.read('assets/next-textures-v17.1.tsv')
+    assert hashlib.sha256(texture_manifest).hexdigest() == texture_metadata['manifest_sha256']
+    assert len(texture_manifest.splitlines()) == texture_metadata['file_count'] == 55640
+    iso_manifest = z.read('assets/next-iso-v17.1.tsv')
+    assert hashlib.sha256(iso_manifest).hexdigest() == '969c2b84df9689ecf3d1c88a961c19953dc3d412d5a9557093c45efdf434d458'
+    assert len(iso_manifest.splitlines()) == 101
     actual = {n: hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist() if n.startswith('lib/') and n.endswith('.so')}
     native_match = actual == baseline['native_sha256']
     if '--rebuilt-native' in sys.argv[3:]:
@@ -39,6 +46,7 @@ with zipfile.ZipFile(apk) as z, tempfile.TemporaryDirectory() as tmp:
         reports[name] = audit(data, dump)
 assert reports
 output = {'apk_sha256': hashlib.sha256(apk.read_bytes()).hexdigest(), 'native_match_rc4': native_match,
-          'native_sha256': actual, 'dex': reports}
+          'native_sha256': actual, 'dex': reports, 'texture_manifest': texture_metadata,
+          'iso_manifest_sha256': hashlib.sha256(iso_manifest).hexdigest()}
 (apk.parent / 'next-apk-verification.json').write_text(json.dumps(output, indent=2) + '\n')
 print(json.dumps(output, indent=2))

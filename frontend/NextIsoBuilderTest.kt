@@ -1,0 +1,109 @@
+package com.armsx2.next
+
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.io.*
+import java.nio.file.Files
+import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class NextIsoBuilderTest {
+    private fun sha(bytes: ByteArray) = NextIso9660.hex(MessageDigest.getInstance("SHA-256").digest(bytes))
+    private val original = linkedMapOf("SYSTEM.CNF" to "BOOT2 = cdrom0:\\SLUS_212.14;1".toByteArray(), "SLUS_212.14" to "original".toByteArray(), "DATA/KEEP.DAT" to ByteArray(7000) { it.toByte() })
+    private val mods = linkedMapOf("SLUS_212.14" to "modded".toByteArray(), "DATA/NEW.DAT" to "new asset".toByteArray())
+    private fun entries(files: Map<String, ByteArray>) = files.map { NextIsoFile(it.key, it.value.size.toLong(), sha(it.value)) }
+    private fun archive() = ByteArrayOutputStream().also { out -> ZipOutputStream(out).use { zip -> mods.forEach { (path, bytes) ->
+        zip.putNextEntry(ZipEntry("installer/mod/$path")); zip.write(bytes); zip.closeEntry()
+    } } }.toByteArray()
+    private fun recipe(zip: ByteArray = archive()) = NextIsoRecipe(entries(original), entries(mods), zip.size.toLong(), sha(zip))
+    private fun source(root: File, files: Map<String, ByteArray> = original): File = File(root, "original.iso").apply {
+        FileOutputStream(this).use { out -> NextIso9660.write(ByteArray(16 * 2048) { (it % 251).toByte() }, files.map { (path, bytes) ->
+            NextIso9660.Content(path, bytes.size.toLong(), sha(bytes)) { bytes.inputStream() }
+        }, out, { _, _, _ -> }, { false }) }
+    }
+    private fun fixture(block: (File, File) -> Unit) {
+        val root = Files.createTempDirectory("next-iso-").toFile()
+        try { block(root, source(root)) } finally { root.deleteRecursively() }
+    }
+    private fun builder() = NextIsoBuilder(recipe(), freeSpace = { Long.MAX_VALUE })
+
+    @Test fun rebuildVerifiesFilesSystemAreaAndKeepsSource() = fixture { root, source ->
+        val before = sha(source.readBytes())
+        val output = FileInputStream(source).use { builder().build(it.channel, { archive().inputStream() }, root, {}, { false }) }
+        assertEquals(before, sha(source.readBytes()))
+        FileInputStream(output).use { input ->
+            val image = NextIso9660.inspect(input.channel)
+            val expected = original + mods
+            assertEquals(expected.keys, image.files.keys)
+            expected.forEach { (path, bytes) -> assertArrayEquals(bytes, NextIso9660.stream(input.channel, image.files.getValue(path)).readBytes()) }
+            assertArrayEquals(source.readBytes().copyOfRange(0, 16 * 2048), NextIso9660.read(input.channel, 0, 16 * 2048))
+        }
+        assertTrue(NextIsoBuilder.pending(root).isEmpty()); assertFalse(File(output.parentFile, "payload").exists())
+    }
+    @Test fun wrongArchiveStopsBeforeCreatingAnyJob() = fixture { root, source ->
+        assertThrows(IllegalArgumentException::class.java) { FileInputStream(source).use { builder().build(it.channel, { byteArrayOf(1).inputStream() }, root, {}, { false }) } }
+        assertEquals(listOf("original.iso"), root.list()!!.toList())
+    }
+    @Test fun wrongOriginalExecutableIsRejected() = fixture { root, _ ->
+        val wrong = source(root, original + ("SLUS_212.14" to "modified".toByteArray()))
+        assertThrows(IllegalArgumentException::class.java) { FileInputStream(wrong).use { builder().inspect(it.channel) } }
+    }
+    @Test fun insufficientSpaceDoesNotOpenArchive() = fixture { root, source ->
+        var opened = false
+        assertThrows(IllegalArgumentException::class.java) { FileInputStream(source).use { NextIsoBuilder(recipe(), { 0 }).build(it.channel, { opened = true; archive().inputStream() }, root, {}, { false }) } }
+        assertFalse(opened)
+    }
+    @Test fun cancellationDuringWritingDoesNotLeavePlayablePartialIso() = fixture { root, source ->
+        var stop = false
+        assertThrows(InterruptedIOException::class.java) { FileInputStream(source).use { builder().build(it.channel, { archive().inputStream() }, root, { if (it.phase == "Creating patched ISO") stop = true }, { stop }) } }
+        assertTrue(NextIsoBuilder.pending(root).isEmpty()); assertEquals(1, root.walkTopDown().count { it.extension == "iso" })
+    }
+    private class ProcessDeath : Error()
+    @Test fun interruptedBuildCanBeDiscardedWithoutTouchingUnrelatedFiles() = fixture { root, source ->
+        val unrelated = File(root, "custom.iso.partial").apply { writeText("keep") }
+        assertThrows(ProcessDeath::class.java) { FileInputStream(source).use { builder().build(it.channel, { archive().inputStream() }, root,
+            { if (it.phase == "Creating patched ISO") throw ProcessDeath() }, { false }) } }
+        assertEquals(1, NextIsoBuilder.pending(root).size)
+        NextIsoBuilder.discardInterrupted(root)
+        assertTrue(NextIsoBuilder.pending(root).isEmpty()); assertEquals("keep", unrelated.readText()); assertTrue(source.isFile)
+    }
+    @Test fun repeatedBuildsUseDifferentOutputs() = fixture { root, source ->
+        val a = FileInputStream(source).use { builder().build(it.channel, { archive().inputStream() }, root, {}, { false }) }
+        val b = FileInputStream(source).use { builder().build(it.channel, { archive().inputStream() }, root, {}, { false }) }
+        assertNotEquals(a, b); assertArrayEquals(a.readBytes(), b.readBytes())
+    }
+    @Test fun validOriginalWithDifferentFileLocationsIsAccepted() = fixture { root, _ ->
+        val reordered = linkedMapOf<String, ByteArray>().apply { original.entries.reversed().forEach { put(it.key, it.value) } }
+        val image = source(root, reordered)
+        val output = FileInputStream(image).use { builder().build(it.channel, { archive().inputStream() }, root, {}, { false }) }
+        assertTrue(output.isFile)
+        FileInputStream(output).use { assertEquals((original + mods).keys, NextIso9660.inspect(it.channel).files.keys) }
+    }
+    @Test fun truncatedVolumeAndBadEndianAreRejected() = fixture { root, source ->
+        val bytes = source.readBytes(); bytes[16 * 2048 + 87] = (bytes[16 * 2048 + 87].toInt() xor 1).toByte()
+        val bad = File(root, "bad.iso").apply { writeBytes(bytes) }
+        assertThrows(IllegalArgumentException::class.java) { FileInputStream(bad).use { NextIso9660.inspect(it.channel) } }
+        bad.writeBytes(ByteArray(18 * 2048))
+        assertThrows(IllegalArgumentException::class.java) { FileInputStream(bad).use { NextIso9660.inspect(it.channel) } }
+    }
+    @Test fun pinnedRecipeContainsOnlyMetadata() {
+        val r = NextIsoRecipe.read(javaClass.getResourceAsStream("/next-iso-v17.1.tsv")!!.readBytes())
+        assertEquals(82, r.outputs.size); assertEquals(19, r.overlay.size)
+        assertFalse(r.outputs.any { it.path.endsWith(".QKL") || it.path.endsWith(".BAT") })
+    }
+    @Test fun completeUserSuppliedOriginalAndOfficialInstaller() {
+        val base = System.getenv("NEXT_ISO_FIXTURE_ROOT")
+        assumeTrue("Optional local full-disc integration fixture", base != null)
+        val repo = File(base!!, "app")
+        val r = NextIsoRecipe.read(File(repo, "frontend/assets/next-iso-v17.1.tsv").readBytes())
+        val zip = File(repo, "artifacts/phase3-reference/1-NEXT27-V17.1-ISO-INSTALLER.zip")
+        val out = File(repo, "artifacts/phase3-full-build").apply { mkdirs() }
+        val output = FileInputStream(File(base, "NCAA_06_Football_Original.iso")).use { input ->
+            NextIsoBuilder(r).build(input.channel, { zip.inputStream() }, out, {}, { false })
+        }
+        File(repo, "artifacts/phase3-full-output.txt").writeText(output.canonicalPath)
+        assertTrue(output.isFile)
+    }
+}
