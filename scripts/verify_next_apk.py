@@ -15,7 +15,7 @@ suffix = '.exe' if sys.platform == 'win32' else ''
 manifest = subprocess.run([str(tools / ('aapt' + suffix)), 'dump', 'badging', str(apk)],
                           capture_output=True, text=True, check=True).stdout
 for expected in ("name='org.ncaanext.android'", "versionCode='11'", "versionName='0.4.0-settings'",
-                 "application-label:'NCAA NEXT'", "launchable-activity: name='com.armsx2.BootSplashActivity'"):
+                 "application-label:'NCAA NEXT 27'", "launchable-activity: name='com.armsx2.BootSplashActivity'"):
     assert expected in manifest, expected
 assert 'application-debuggable' not in manifest
 baseline = json.loads((Path(__file__).resolve().parents[1] / 'baseline/rc4.json').read_text())

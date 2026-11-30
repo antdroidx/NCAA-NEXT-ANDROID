@@ -199,7 +199,7 @@ def patch():
     p = Path('platforms/android/app/build.gradle.kts')
     s = p.read_text()
     s = once(s, 'orElse("com.armsx2")', 'orElse("org.ncaanext.android")')
-    s = once(s, 'orElse("@string/app_name")', 'orElse("NCAA NEXT")')
+    s = once(s, 'orElse("@string/app_name")', 'orElse("NCAA NEXT 27")')
     s = once(s, 'buildConfigField("boolean", "IN_APP_UPDATER", "true")',
              'buildConfigField("boolean", "IN_APP_UPDATER", "false")')
     p.write_text(s)
@@ -224,7 +224,7 @@ def patch():
         tree = ET.parse(p)
         for node in tree.getroot().findall('string'):
             if node.get('name') in ('app_name', 'app_name_nightly'):
-                node.text = 'NCAA NEXT'
+                node.text = 'NCAA NEXT 27'
         tree.write(p, encoding='utf-8', xml_declaration=True)
     # Preserve the user-supplied shield pixels. Android scales/masks the drawable.
     nodpi = ROOT / 'res/drawable-nodpi'

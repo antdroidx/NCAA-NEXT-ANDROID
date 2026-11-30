@@ -144,9 +144,7 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
             Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text("NCAA NEXT", fontSize = 34.sp, fontWeight = FontWeight.Black, color = Color(0xFF7FE3BE))
-            Text("27  /  ANDROID", fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Text("Your team. Your dynasty.", style = MaterialTheme.typography.headlineSmall)
+            Text("NCAA NEXT 27", fontSize = 34.sp, fontWeight = FontWeight.Black, color = Color(0xFF7FE3BE))
             Text("Play your existing NEXT 27 installation with the ARMSX2 Extended engine.")
             NextButton(onClick = { showSetupGuide = !showSetupGuide }) {
                 Text(if (showSetupGuide) "Hide setup guide" else "Setup guide")
@@ -216,7 +214,7 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
             } else if (ready && !restartNeeded) {
                 NextButton(onClick = { Runtime.finishSetup() }, enabled = !busy) { Text("Finish setup") }
             }
-            Text("NCAA NEXT ${com.armsx2.BuildConfig.VERSION_NAME} • RC4 engine\nSettings, GPU drivers, controller mapping, touch controls, memory cards and save states remain available.",
+            Text("NCAA NEXT 27 ${com.armsx2.BuildConfig.VERSION_NAME} • RC4 engine\nSettings, GPU drivers, controller mapping, touch controls, memory cards and save states remain available.",
                 style = MaterialTheme.typography.bodySmall)
         }
     }
