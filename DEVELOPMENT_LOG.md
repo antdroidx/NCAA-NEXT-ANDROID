@@ -689,3 +689,13 @@ both callers. NEXT settings now delegate KEYCODE_BACK to Compose while gamepad B
 keeps native handling. Rechecked controller manager -> Controls -> category root
 with one Back press per step. No crash-buffer entries during the final review.
 Online APK build and audit results follow below when available.
+
+Online build succeeded: run 46339061790, source commit
+ebb204ca5a61163472a4cb5e452bb4f93c4dea11. CI completed 122 JVM tests,
+zero failures/errors and 1 optional skip. APK/DEX/native audits passed.
+Downloaded APK hash independently matches the report: a7b624b73b9ead6fed6daf2d86916bc38c3d6c21633f8c2448d82de77787073d.
+All 14 native libraries match RC4 exactly, and retained development certificate
+5ebc083bc7172d222baed10a4ad5d53d89bcbcab07ddefc739cb77c863aa4fd2 matches
+prior working builds. App ID org.ncaanext.android; version 0.4.0-settings/code 11.
+APK: out/settings-menu-online/NCAA-NEXT-Android-0.4.0-settings.apk.
+https://github.com/antdroidx/NCAA-NEXT-ANDROID/actions/runs/46339061790
