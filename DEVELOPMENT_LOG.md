@@ -645,3 +645,13 @@ Local Android compilation and 76 NEXT tests passed: zero failures, two optional
 skips. Tests check the actual emitted native keys and values, preservation of
 unrelated settings, one-time application, restored custom profiles, reset behavior,
 and exclusion of other games. Standalone version: 0.3.6-phase3 / code 10.
+
+Online 0.3.6 build succeeded: run 46330813527, source commit
+7e40254f7166d0f238870f6a10470bbe01e9780e. CI completed 121 tests with zero
+failures and one optional skip; APK/DEX/native audits passed. Downloaded APK:
+out/performance-defaults-online/NCAA-NEXT-Android-0.3.6-phase3.apk.
+SHA-256: 34597e6fafe911bbacc9465493afba9d35ab54b01e73f3f22e3fd27987559ce7.
+VersionCode 10; retained development signing certificate matches the working
+0.3.5 baseline, and all native library hashes match RC4. Physical-device preset
+UI confirmation remains pending. The new settings menu awaits the user's list.
+https://github.com/antdroidx/NCAA-NEXT-ANDROID/actions/runs/46330813527
