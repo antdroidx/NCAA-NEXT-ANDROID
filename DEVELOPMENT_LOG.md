@@ -588,3 +588,30 @@ update lineage. All native hashes still match RC4. The APK is saved under ignore
 out/direct-boot-online. Intermittent BIOS-browser behavior still needs physical
 user-device confirmation; settings-level regression checks passed.
 https://github.com/antdroidx/NCAA-NEXT-ANDROID/actions/runs/46325839914
+
+## Cold-start ISO reader ownership (0.3.5)
+
+The user's failed-first-boot log proves the selected ISO and fast-boot settings
+are valid: RUNVM_PATH is nonempty, SLUS-21214 and the 7,245,824-byte ELF are
+recognized, and BOOTSHAPE reports fastboot=1, src=0, disctype=0x14, nvm=1. At
+5.7504 seconds EELOAD then fails reading sector 16, disables fast boot, and loads
+an empty ELF. Subsequent reads report a zero-block ISO. This contradicts the
+earlier settings-only diagnosis.
+
+DiscIdentity.resolve falls back to getGameTitle while the running CRC is still
+zero on cold start. The native title fallback calls PopulateEntryFromPath, which
+opens/closes the GLOBAL CDVD reader. The emulation menu requests this CRC during
+startup. A process-lifetime metadata cache explains why a second launch works.
+
+Added withIdleDiscAccess using the SAME vmLifecycleLock as beginRun. Guarded
+DiscIdentity's native title probe and RaLibrary's image hash probe. The lock is
+held from the idle check until the native probe returns, preventing a check/use
+race. VM ownership is reserved before the queued run begins; probes are refused
+until both shutdown/run return and the UI completion barrier releases ownership.
+Cached metadata and live-VM CRC reads remain available. No native library changed.
+
+Local Android compilation and 72 NEXT tests passed (zero failures, two optional
+skips). Four new regression tests simulate the cold metadata cache miss closing a
+mounted disc, cover shutdown gating, prove an in-flight probe serializes with
+launch, and ensure exceptions release the lock. Physical-device cold-start
+acceptance remains pending. Standalone version is 0.3.5-phase3 / code 9.

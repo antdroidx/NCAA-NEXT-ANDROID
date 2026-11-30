@@ -5,6 +5,11 @@ Application ID: `org.ncaanext.android`. It installs alongside ARMSX2 Extended.
 Supports NEXT 27 installations on ARM64 Android 8+.
 Physical-device gameplay acceptance remains pending.
 
+Version 0.3.5 prevents background metadata/achievement probes from opening or
+closing the shared ISO reader while a VM is starting, running, paused, or stopping.
+An already-running probe finishes before launch can claim the reader. This fixes
+the cold-start disc-reader race identified in the failed-boot log.
+
 Version 0.3.4 adds **Replace outdated files without backup** beside the retained-backup
 option. Only reviewed conflicting official paths are replaced. Temporary rollback
 files protect an interrupted commit and are discarded after a successful update.

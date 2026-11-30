@@ -16,11 +16,11 @@ def once(text, old, new):
 def patch():
     target = ROOT / 'java/com/armsx2/next'
     target.mkdir(parents=True, exist_ok=True)
-    for name in ('NextInstallation.kt', 'NextLauncherScreen.kt', 'NextBiosStore.kt', 'NextTextureManifest.kt', 'NextTextureInstaller.kt', 'NextTextureInstallService.kt', 'NextTextureSection.kt', 'NextIso9660.kt', 'NextUdfBridge.kt', 'NextIsoBuilder.kt', 'NextIsoTasks.kt', 'NextIsoSection.kt', 'NextSetupWizard.kt', 'NextUpdatesSection.kt', 'NextGameRelease.kt', 'NextReleaseTextures.kt', 'NextBootPolicy.kt'):
+    for name in ('NextInstallation.kt', 'NextLauncherScreen.kt', 'NextBiosStore.kt', 'NextTextureManifest.kt', 'NextTextureInstaller.kt', 'NextTextureInstallService.kt', 'NextTextureSection.kt', 'NextIso9660.kt', 'NextUdfBridge.kt', 'NextIsoBuilder.kt', 'NextIsoTasks.kt', 'NextIsoSection.kt', 'NextSetupWizard.kt', 'NextUpdatesSection.kt', 'NextGameRelease.kt', 'NextReleaseTextures.kt', 'NextBootPolicy.kt', 'NextDiscAccess.kt'):
         shutil.copyfile(OVERLAY / 'frontend' / name, target / name)
     tests = Path('platforms/android/app/src/test/java/com/armsx2/next')
     tests.mkdir(parents=True, exist_ok=True)
-    for name in ('NextInstallationTest.kt', 'NextTextureInstallerTest.kt', 'NextIsoBuilderTest.kt', 'NextGameReleaseTest.kt', 'NextReleaseTexturesTest.kt', 'NextBootPolicyTest.kt'):
+    for name in ('NextInstallationTest.kt', 'NextTextureInstallerTest.kt', 'NextIsoBuilderTest.kt', 'NextGameReleaseTest.kt', 'NextReleaseTexturesTest.kt', 'NextBootPolicyTest.kt', 'NextDiscAccessTest.kt'):
         shutil.copyfile(OVERLAY / 'frontend' / name, tests / name)
     resources = Path('platforms/android/app/src/test/resources')
     resources.mkdir(parents=True, exist_ok=True)
@@ -93,7 +93,10 @@ def patch():
     s = once(s, '        fun isVmStopInProgress(): Boolean = vmStopInProgress', '''        fun isVmStopInProgress(): Boolean = vmStopInProgress
         fun textureInstallAllowed(): Boolean = synchronized(vmLifecycleLock) {
             !vmRunLoopActive && !vmStopInProgress && eState.value != EmuState.RUNNING && eState.value != EmuState.PAUSED
-        }''')
+        }
+        fun <T> withIdleDiscAccess(probe: () -> T): T? = com.armsx2.next.NextDiscAccess.whenIdle(vmLifecycleLock, {
+            nativeReady.value && !vmRunLoopActive && !vmStopInProgress && eState.value == EmuState.STOPPED
+        }, probe)''')
     s = once(s, '            m_szGamefile = uri', '            m_szGamefile = com.armsx2.next.NextInstallation.nativeLaunchPath(uri)')
     s = once(s, '            var resolved = com.armsx2.config.ConfigStore.resolveForGame(currentGame.value?.settingsKey)',
              '            var resolved = com.armsx2.next.NextBootPolicy.resolved(currentGame.value?.settingsKey, com.armsx2.config.ConfigStore.resolveForGame(currentGame.value?.settingsKey))')
@@ -111,6 +114,16 @@ def patch():
                 return
             }''')
     p.write_text(s)
+    # These on-demand probes open and close the same global ISO reader as the VM.
+    # A cold menu CRC cache miss must not close the disc during EELOAD.
+    for relative, expression in (
+        ('com/armsx2/DiscIdentity.kt', 'NativeApp.getGameTitle(path)'),
+        ('com/armsx2/RaLibrary.kt', 'NativeApp.getAchievementsHashForPath(path)'),
+    ):
+        p = ROOT / 'java' / relative
+        text = p.read_text()
+        guarded = f'com.armsx2.runtime.MainActivityRuntime.withIdleDiscAccess {{ {expression} }}'
+        p.write_text(once(text, 'runCatching { ' + expression + ' }', 'runCatching { ' + guarded + ' }'))
     p = ROOT / 'java/com/armsx2/config/ConfigStore.kt'
     s = p.read_text()
     s = once(s, '    fun loadGlobal(): Settings {', '''    fun loadGlobal(): Settings {
