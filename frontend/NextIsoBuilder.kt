@@ -12,9 +12,13 @@ import java.util.zip.ZipInputStream
 data class NextIsoFile(val path: String, val bytes: Long, val sha256: String)
 class NextIsoRecipe(val original: List<NextIsoFile>, val overlay: List<NextIsoFile>,
                     val archiveBytes: Long = ARCHIVE_BYTES, val archiveHash: String = ARCHIVE_SHA256,
-                    val version: String = "v17.1") {
+                    val version: String = "v17.1", val removed: Set<String> = emptySet(),
+                    val payloadPaths: Map<String, String> = emptyMap(),
+                    val sourceHashes: Map<String, String> = emptyMap()) {
     val outputName = "NCAA_NEXT_27_$version.iso"
-    val outputs = (original.associateBy { it.path } + overlay.associateBy { it.path }).values.sortedBy { it.path }
+    val outputs = (original.associateBy { it.path } + overlay.associateBy { it.path }).values
+        .filter { item -> removed.none { item.path == it || item.path.startsWith("$it/") } }
+        .sortedBy { it.path }
     val needed = overlay.sumOf { it.bytes } + outputs.sumOf { (it.bytes + 2047) / 2048 * 2048 } + 8L * 1024 * 1024 + NextTextureInstaller.SPACE_MARGIN
     init {
         require(version.matches(Regex("v17\\.[0-9]+(?:\\.[0-9]+)?")))
@@ -49,6 +53,7 @@ class NextIsoRecipe(val original: List<NextIsoFile>, val overlay: List<NextIsoFi
                 }
             }
             val overlay = mutableListOf<NextIsoFile>(); val seen = HashSet<String>()
+            val archiveFiles = linkedMapOf<String, NextIsoFile>(); var manifest: NextPatchManifest? = null; var manifestEntry = ""
             var entries = 0; var ignored = 0L; var expanded = 0L
             val buffer = ByteArray(1024 * 1024)
             ZipInputStream(BufferedInputStream(counted, 256 * 1024)).use { zip ->
@@ -56,25 +61,62 @@ class NextIsoRecipe(val original: List<NextIsoFile>, val overlay: List<NextIsoFi
                     NextIso9660.cancel(cancelled)
                     val entry = zip.nextEntry ?: break
                     require(++entries < 1000 && safeEntry(entry.name)) { "Unsupported installer archive layout." }
-                    val path = entry.name.substringAfter("/mod/", "")
+                    val entryName = entry.name
+                    if (!entry.isDirectory && entryName.substringAfterLast('/').equals("install.txt", true)) {
+                        require(entry.size in 0..1024 * 1024) { "install.txt exceeds 1 MiB." }
+                        val bytesText = ByteArrayOutputStream()
+                        while (true) { NextIso9660.cancel(cancelled); val n = zip.read(buffer); if (n < 0) break; bytesText.write(buffer, 0, n) }
+                        manifest = NextPatchManifest.read(bytesText.toByteArray()); manifestEntry = entryName
+                        zip.closeEntry(); continue
+                    }
+                    val path = entryName.substringAfter("/mod/", "")
                     // Match the v17 desktop installer's cleanup; helper scripts and QKL placeholders are not disc content.
-                    val payload = path.isNotEmpty() && !entry.isDirectory && path != "install.bat" && !path.endsWith(".QKL")
-                    if (payload) require(path.split('/').all { it.matches(Regex("[A-Z0-9_][A-Z0-9_.]{0,30}")) } && seen.add(path)) { "Invalid or duplicate mod file." }
+                    val payload = manifest == null && path.isNotEmpty() && !entry.isDirectory && path != "install.bat" && !path.endsWith(".QKL")
+                    if (payload) require(seen.add(path)) { "Invalid or duplicate mod file." }
                     val fileHash = MessageDigest.getInstance("SHA-256"); var size = 0L
                     while (true) {
                         NextIso9660.cancel(cancelled); val n = zip.read(buffer); if (n < 0) break
                         size += n; expanded += n
                         require(expanded <= 4L * 1024 * 1024 * 1024 && size <= 0xFFFFFFFFL) { "Installer contents exceed supported size." }
-                        if (payload) fileHash.update(buffer, 0, n)
-                        else { ignored += n; require(size <= 8L * 1024 * 1024 && ignored <= 16L * 1024 * 1024 && (!entry.isDirectory || size == 0L)) { "Unexpected installer archive content." } }
+                        if (!entry.isDirectory) fileHash.update(buffer, 0, n)
+                        if (!payload) { ignored += n; require(size <= 8L * 1024 * 1024 && ignored <= 16L * 1024 * 1024 && (!entry.isDirectory || size == 0L)) { "Unexpected installer archive content." } }
                     }
-                    if (payload) overlay += NextIsoFile(path, size, NextIso9660.hex(fileHash.digest()))
+                    if (!entry.isDirectory) {
+                        val file = NextIsoFile(path, size, NextIso9660.hex(fileHash.digest()))
+                        archiveFiles[entryName] = file
+                        if (payload) overlay += file
+                    }
                     zip.closeEntry()
                 }
                 // ZipInputStream may stop before the central directory or trailing bytes.
                 // Its buffered read-ahead has already passed through the digest.
                 while (counted.read(buffer) >= 0) { }
-                require(consumed == bytes && NextIso9660.hex(digest.digest()) == sha256) { "Installer does not match the official $version release. Select the matching ZIP." }
+                require(consumed == bytes)
+                val actualArchiveHash = NextIso9660.hex(digest.digest())
+                val patch = manifest
+                if (patch == null) require(actualArchiveHash == sha256) { "Installer does not match the official $version release. Select the matching ZIP." }
+                if (patch != null) {
+                    val prefix = manifestEntry.substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" }
+                    val originalByPath = original.associateBy { it.path }
+                    val replacement = mutableListOf<NextIsoFile>(); val payloadPaths = linkedMapOf<String, String>(); val removed = linkedSetOf<String>()
+                    patch.operations.forEach { operation ->
+                        when (operation.kind) {
+                            "replace" -> require(originalByPath[operation.target] != null) { "Replacement target is missing from the source manifest: ${operation.target}" }
+                            "add" -> require(originalByPath[operation.target] == null) { "Addition already exists in the source manifest: ${operation.target}" }
+                            "remove" -> removed += operation.target
+                        }
+                        if (operation.kind != "remove") {
+                            val payload = requireNotNull(operation.payload); val archiveName = prefix + payload
+                            val file = archiveFiles[archiveName] ?: error("Missing ZIP payload: $payload")
+                            require(patch.payloadHashes[payload]?.let { it == file.sha256 } != false) { "Installer payload integrity failure: $payload" }
+                            replacement += file.copy(path = operation.target); payloadPaths[operation.target] = archiveName
+                        }
+                    }
+                    require(patch.operations.any { it.kind != "remove" })
+                    val patchVersion = if (patch.version.isBlank()) version else patch.version.let { if (it.startsWith("v")) it else "v$it" }
+                    return NextIsoRecipe(original, replacement, bytes, actualArchiveHash, patchVersion,
+                        removed, payloadPaths, patch.sourceHashes)
+                }
             }
             require(overlay.any { it.path == "SLUS_212.14" }) { "Installer is missing the NEXT game executable." }
             return NextIsoRecipe(original, overlay, bytes, sha256, version)
@@ -101,6 +143,10 @@ class NextIsoBuilder(private val recipe: NextIsoRecipe, private val freeSpace: (
         for (path in listOf("SYSTEM.CNF", "SLUS_212.14")) {
             val expected = recipe.original.first { it.path == path }
             require(hash(NextIso9660.stream(source, image.files.getValue(path)), expected.bytes, cancelled) == expected.sha256) { "Original game validation failed: $path. Select an unmodified USA NCAA Football 06 ISO." }
+        }
+        recipe.sourceHashes.forEach { (path, expected) ->
+            val actual = image.files[path] ?: error("Manifest source file is missing: $path")
+            require(hash(NextIso9660.stream(source, actual), actual.size, cancelled) == expected) { "Manifest source hash mismatch: $path" }
         }
         return image
     }
@@ -168,14 +214,16 @@ class NextIsoBuilder(private val recipe: NextIsoRecipe, private val freeSpace: (
         }
     }
     private fun extract(archive: () -> InputStream, stage: File, progress: (Progress) -> Unit, cancelled: () -> Boolean) {
-        val expected = recipe.overlay.associateBy { it.path }; val seen = HashSet<String>(); var entries = 0; var ignored = 0L
+        val expected = recipe.overlay.associateBy { it.path }
+        val expectedArchives = if (recipe.payloadPaths.isEmpty()) emptyMap() else recipe.payloadPaths.entries.associate { it.value to it.key }
+        val seen = HashSet<String>(); var entries = 0; var ignored = 0L
         archive().use { source -> ZipInputStream(BufferedInputStream(source, 256 * 1024)).use { zip ->
             val buffer = ByteArray(1024 * 1024)
             while (true) {
                 NextIso9660.cancel(cancelled); val entry = zip.nextEntry ?: break
                 require(++entries < 1000 && entry.name.none { it in "\\\u0000\t\r\n:" } && entry.name.split('/').none { it == ".." || it == "." } && !entry.name.startsWith('/'))
-                val path = entry.name.substringAfter("/mod/", "")
-                val file = expected[path]
+                val path = if (expectedArchives.isEmpty()) entry.name.substringAfter("/mod/", "") else expectedArchives[entry.name]
+                val file = path?.let(expected::get)
                 if (file == null) {
                     // Bound ignored material too: a provider could change its contents between opens.
                     var size = 0L
@@ -190,12 +238,12 @@ class NextIsoBuilder(private val recipe: NextIsoRecipe, private val freeSpace: (
                 check(target.parentFile.mkdirs() || target.parentFile.isDirectory)
                 FileOutputStream(target).use { output ->
                     var size = 0L; var reported = 0L; val digest = MessageDigest.getInstance("SHA-256")
-                    progress(Progress("Staging official mod files", 0, file.bytes, path))
+                    progress(Progress("Staging patch payload", 0, file.bytes, path))
                     while (true) {
                         NextIso9660.cancel(cancelled); val n = zip.read(buffer); if (n < 0) break
                         size += n; require(size <= file.bytes); digest.update(buffer, 0, n); output.write(buffer, 0, n)
                         if (size - reported >= 4L * 1024 * 1024 || size == file.bytes) {
-                            progress(Progress("Staging official mod files", size, file.bytes, path)); reported = size
+                            progress(Progress("Staging patch payload", size, file.bytes, path)); reported = size
                         }
                     }
                     require(size == file.bytes && NextIso9660.hex(digest.digest()) == file.sha256) { "Installer payload integrity failure: $path" }
@@ -204,7 +252,7 @@ class NextIsoBuilder(private val recipe: NextIsoRecipe, private val freeSpace: (
                 zip.closeEntry()
             }
         } }
-        require(seen == expected.keys) { "Installer is missing expected mod files." }
+        require(seen == expected.keys) { "Installer is missing expected patch payload files." }
     }
     companion object {
         private const val OWNER = "NCAA NEXT ISO builder v1\n"

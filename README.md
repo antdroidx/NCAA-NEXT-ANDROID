@@ -66,10 +66,14 @@ use the complete Source ZIP. See [Phase 3/4 development](PHASE3_4_DEVELOPMENT.md
 for ISO audit findings and the next implementation steps.
 
 To create an ISO, open **Setup guide → Create from original game**. Choose a data
-folder, then select your unmodified NCAA Football 06 USA ISO, the official
-installer ZIP for the displayed release, and a shared-storage/SD output folder. The app
+folder, then select your unmodified NCAA Football 06 USA ISO, a PS2 ISO Builder
+`install.txt` patch ZIP or the legacy official installer ZIP, and a shared-storage/SD output folder. The app
 resolves the actual ISO-INSTALLER.zip asset from GitHub instead of constructing its filename.
-The selected ZIP must match GitHub's published size and SHA-256 digest.
+Legacy official ZIPs must match GitHub's published size and SHA-256 digest. Patch ZIPs
+use the declarative PS2 ISO Builder format: replacements, additions, removals and
+optional source/payload SHA-256 checks are reviewed and applied without executing
+scripts. The v17.2 example is published at
+https://raw.githubusercontent.com/antdroidx/PS2-ISO-Builder/main/examples/NEXT27-v17.2/install.txt.
 An older version can be selected explicitly. A downloaded v17.1 installer can also
 be verified offline using the bundled recipe. Review requirements before
 creating; allow about 6.5 GiB of additional free space for mod staging, output and

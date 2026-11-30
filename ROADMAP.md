@@ -39,6 +39,7 @@
 - [x] Add missing UDF 1.02 bridge sharing ISO extents; independently audit all payloads (0.3.2).
 - [ ] Confirm repaired ISO reaches game title/menu; AVD attempts remain inconclusive.
 - [x] User reports successful boot with the UDF-enabled 0.3.2 creator; device details unspecified.
+- [x] Accept PS2 ISO Builder `install.txt` patch manifests with replace/add/remove operations and optional SHA-256 checks.
 
 ## Phase 4 — guided installation and profiles
 
