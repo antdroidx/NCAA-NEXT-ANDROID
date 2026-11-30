@@ -18,6 +18,16 @@ object NextInstallation {
     const val ISO_NAME = "next.isoName"
     const val SERIAL = "SLUS-21214"
 
+    /** Native FileSystem accepts POSIX paths/content URIs; file:// is not a POSIX path. */
+    fun nativeLaunchPath(value: String): String {
+        if (!value.startsWith("file:", ignoreCase = true)) return value
+        val uri = java.net.URI(value)
+        require(uri.rawAuthority.isNullOrEmpty() && uri.rawQuery == null && uri.rawFragment == null) { "Select a local ISO file." }
+        return requireNotNull(uri.path) { "ISO path missing." }.also {
+            require(it.startsWith('/') && '\u0000' !in it) { "Invalid local ISO path." }
+        }
+    }
+
     fun displayName(context: Context, uri: Uri): String =
         DocumentFile.fromSingleUri(context, uri)?.name ?: uri.lastPathSegment.orEmpty()
 
@@ -25,6 +35,11 @@ object NextInstallation {
         val raw = Runtime.prefs.getString(ISO, null) ?: return false
         context.contentResolver.openFileDescriptor(Uri.parse(raw), "r")?.use { true } ?: false
     }.getOrDefault(false)
+
+    fun validateSelectedIsoForBoot(context: Context, uri: Uri) {
+        val fd = context.contentResolver.openFileDescriptor(uri, "r") ?: error("Cannot read the selected ISO.")
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).use { NextIso9660.validateAuthoredBootMedia(it.channel) }
+    }
 
     fun hasStoragePermission(): Boolean = Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager()
 
@@ -60,6 +75,7 @@ object NextInstallation {
         val fd = context.contentResolver.openFileDescriptor(uri, "r") ?: error("Cannot read this ISO.")
         val serial = NativeApp.getGameSerialFromFd(fd.detachFd())?.substringAfterLast(':')
         require(serial == SERIAL) { "This image is not NCAA Football 06 / NCAA NEXT (SLUS-21214)." }
+        validateSelectedIsoForBoot(context, uri)
         return name
     }
 

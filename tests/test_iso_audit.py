@@ -49,6 +49,16 @@ class IsoAuditTest(unittest.TestCase):
         data = self.fixture(); data[20 * 2048 + 2:20 * 2048 + 10] = both(99)
         with self.assertRaises(ValueError): self.inspect(data)
 
+    def test_rc4_cd_marker_and_logical_dvd_directory_length(self):
+        data = self.fixture()
+        self.assertEqual('CD', self.inspect(data)['rc4_detected_media'])
+        logical = len(record('SYSTEM.CNF;1', 21, 4) + record('SLUS_212.14;1', 21, 4))
+        data[16 * 2048 + 166:16 * 2048 + 174] = both(logical)
+        result = self.inspect(data)
+        self.assertEqual('DVD', result['rc4_detected_media'])
+        self.assertEqual(logical, result['root_directory_bytes'])
+        self.assertEqual(2, result['file_count'])
+
     def test_reject_endian_mismatch(self):
         data = self.fixture(); data[16 * 2048 + 87] = 1
         with self.assertRaises(ValueError): self.inspect(data)

@@ -6,6 +6,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class NextInstallationTest {
+    @Test fun localIsoUriBecomesDecodedNativePath() {
+        assertEquals("/storage/emulated/0/NCAA NEXT/game #1.iso", NextInstallation.nativeLaunchPath("file:///storage/emulated/0/NCAA%20NEXT/game%20%231.iso"))
+        assertEquals("/storage/1234-5678/NEXT.iso", NextInstallation.nativeLaunchPath("file:///storage/1234-5678/NEXT.iso"))
+    }
+    @Test fun contentUriAndRawPathsRemainUnchanged() {
+        for (path in listOf("content://com.android.externalstorage.documents/document/primary%3ANEXT.iso", "/storage/emulated/0/NEXT.iso", ""))
+            assertEquals(path, NextInstallation.nativeLaunchPath(path))
+    }
+    @Test fun nonlocalOrMalformedFileUrisAreRejected() {
+        for (path in listOf("file://server/game.iso", "file:relative.iso", "file:///game.iso?other", "file:///game.iso#fragment", "file:///game%00.iso"))
+            assertThrows(IllegalArgumentException::class.java) { NextInstallation.nativeLaunchPath(path) }
+    }
     private fun directory(test: (File) -> Unit) {
         val root = Files.createTempDirectory("next-installation-test-").toFile()
         try { test(root) } finally { root.deleteRecursively() }

@@ -23,6 +23,15 @@ object NextIso9660 {
         while (data.hasRemaining()) check(channel.read(data, offset + data.position()) > 0) { "Truncated ISO." }
         return data.array()
     }
+    /** Match pinned RC4 InputIsoFile::tryIsoType, including its historical root-length heuristic. */
+    fun rc4DetectsDvd(channel: FileChannel): Boolean = u(read(channel, 16L * BLOCK, BLOCK), 166, 2) != BLOCK.toLong()
+    fun validateAuthoredBootMedia(channel: FileChannel) {
+        val pvd = read(channel, 16L * BLOCK, BLOCK)
+        val authored = pvd.copyOfRange(574, 702).toString(Charsets.US_ASCII).trim() == "NCAA NEXT ANDROID"
+        require(!authored || (rc4DetectsDvd(channel) && NextUdfBridge.matchesIso(channel))) {
+            "This created ISO has incomplete DVD filesystem metadata. Rebuild it with the updated ISO creator. Updating the app does not repair the existing ISO."
+        }
+    }
     fun stream(channel: FileChannel, entry: Entry): InputStream = object : InputStream() {
         var position = 0L
         override fun read(): Int { val data = ByteArray(1); return if (read(data, 0, 1) < 0) -1 else data[0].toInt() and 255 }
@@ -112,21 +121,28 @@ object NextIso9660 {
         fun parent(path: String) = path.substringBeforeLast('/', "")
         fun children(d: Dir) = dirs.filter { it.path.isNotEmpty() && parent(it.path) == d.path }
         fun files(d: Dir) = contents.filter { parent(it.path) == d.path }.sortedBy { it.path }
-        fun packed(rows: List<ByteArray>): ByteArray {
+        fun packed(rows: List<ByteArray>, padEnd: Boolean = true): ByteArray {
             val result = ByteArrayOutputStream()
             rows.forEach { if (result.size() % BLOCK + it.size > BLOCK) result.write(ByteArray(BLOCK - result.size() % BLOCK)); result.write(it) }
-            if (result.size() % BLOCK != 0) result.write(ByteArray(BLOCK - result.size() % BLOCK))
+            if (padEnd && result.size() % BLOCK != 0) result.write(ByteArray(BLOCK - result.size() % BLOCK))
             return result.toByteArray()
         }
         fun rows(d: Dir, locations: Map<String, Long>) = listOf(record(byteArrayOf(0), d.lba, d.size.toLong(), true), record(byteArrayOf(1), byPath.getValue(parent(d.path)).lba, byPath.getValue(parent(d.path)).size.toLong(), true)) +
             (children(d).map { record(it.path.substringAfterLast('/').toByteArray(), it.lba, it.size.toLong(), true) } +
                 files(d).map { record((it.path.substringAfterLast('/') + ";1").toByteArray(), locations[it.path] ?: 0L, it.size, false) }).sortedBy { it.copyOfRange(33, it.size).toString(Charsets.US_ASCII) }
         val pathBytes = dirs.sumOf { 8 + (if (it.path.isEmpty()) 1 else it.path.substringAfterLast('/').length).let { n -> n + n % 2 } }
-        val littleLba = 18L; val bigLba = littleLba + blocks(pathBytes.toLong())
+        val littleLba = 257L; val bigLba = littleLba + blocks(pathBytes.toLong())
         var lba = bigLba + blocks(pathBytes.toLong())
-        dirs.forEach { it.size = packed(rows(it, emptyMap())).size; it.lba = lba; lba += blocks(it.size.toLong()) }
+        // Record the logical directory length, as on the known-good DVD image.
+        // Keep physical sector padding separate: RC4's InputIsoFile::tryIsoType
+        // classifies a root data length with low word 2048 as CD media.
+        dirs.forEach { it.size = packed(rows(it, emptyMap()), padEnd = false).size; it.lba = lba; lba += blocks(it.size.toLong()) }
+        require(dirs.first().size and 0xFFFF != BLOCK) { "Directory layout would be misidentified as CD media." }
+        val udf = NextUdfBridge(lba, dirs.map { it.path }, contents)
+        lba = udf.dataStart
         val locations = linkedMapOf<String, Long>()
         contents.forEach { locations[it.path] = lba; lba += blocks(it.size) }
+        lba++ // Last-sector UDF anchor; data extents are shared by both filesystems.
         val totalBytes = lba * BLOCK
         val pvd = ByteArray(BLOCK)
         pvd[0] = 1; "CD001\u0001".toByteArray().copyInto(pvd, 1)
@@ -140,7 +156,9 @@ object NextIso9660 {
         for (at in listOf(813, 830, 847, 864)) "0000000000000000".toByteArray().copyInto(pvd, at)
         pvd[881] = 1
         val end = ByteArray(BLOCK); end[0] = 255.toByte(); "CD001\u0001".toByteArray().copyInto(end, 1)
-        output.write(systemArea); output.write(pvd); output.write(end)
+        val prefix = udf.volumePrefix(lba)
+        systemArea.copyInto(prefix); pvd.copyInto(prefix, 16 * BLOCK); end.copyInto(prefix, 17 * BLOCK)
+        output.write(prefix)
         for (big in listOf(false, true)) {
             val table = ByteArray(blocks(pathBytes.toLong()).toInt() * BLOCK); var at = 0
             for (d in dirs) {
@@ -151,6 +169,7 @@ object NextIso9660 {
             output.write(table)
         }
         dirs.forEach { output.write(packed(rows(it, locations))) }
+        output.write(udf.partitionMetadata(locations))
         val buffer = ByteArray(1024 * 1024); var done = 0L; val total = contents.sumOf { it.size }
         for (content in contents) {
             cancel(cancelled); val digest = MessageDigest.getInstance("SHA-256"); var size = 0L
@@ -163,6 +182,7 @@ object NextIso9660 {
             require(size == content.size && hex(digest.digest()) == content.sha256) { "Source content differs from supported release: ${content.path}" }
             output.write(ByteArray((blocks(size) * BLOCK - size).toInt()))
         }
+        output.write(udf.trailer(lba))
         output.flush(); output.fd.sync(); return totalBytes
     }
     fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it.toInt() and 255) }

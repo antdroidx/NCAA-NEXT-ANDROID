@@ -90,6 +90,7 @@ fun NextIsoSection(blocked: Boolean, onCreatedSelected: () -> Unit) {
                 NextButton(onClick = {
                     try {
                         val file = File(last); require(file.isFile && file.canRead()) { "Created ISO is unavailable." }
+                        java.io.FileInputStream(file).use { NextIso9660.validateAuthoredBootMedia(it.channel) }
                         prefs.edit().putString(NextInstallation.ISO, Uri.fromFile(file).toString()).putString(NextInstallation.ISO_NAME, file.name).commit()
                         onCreatedSelected()
                     } catch (e: Exception) { error = e.message }

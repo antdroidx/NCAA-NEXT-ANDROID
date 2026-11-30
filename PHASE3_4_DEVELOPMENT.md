@@ -94,6 +94,11 @@ game, replace custom textures or change emulator settings. This remains future w
 
 ## Version 0.3.0 implementation
 
+Boot compatibility correction: 0.3.1 separates logical directory lengths from sector
+padding, checks RC4's image-type heuristic and converts local file URIs before native
+launch. Old app-authored CD-metadata images are rejected with rebuild instructions.
+See ISO_BOOT_FIX.md; the 0.3.0 hash/serial checks did not prove boot compatibility.
+
 The audit above is the historical starting point. `NextIso9660` now provides a
 bounded ISO9660 reader and deterministic sequential writer. The design follows
 [ECMA-119](https://ecma-international.org/publications-and-standards/standards/ecma-119/)

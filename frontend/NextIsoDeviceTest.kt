@@ -27,6 +27,7 @@ class NextIsoDeviceTest {
             val output = FileInputStream(original).use { builder.build(it.channel, { zip.inputStream() }, root, {}, { false }) }
             FileInputStream(output).use { stream ->
                 val image = NextIso9660.inspect(stream.channel)
+                assertTrue(NextIso9660.rc4DetectsDvd(stream.channel))
                 assertArrayEquals(mod, NextIso9660.stream(stream.channel, image.files.getValue("SLUS_212.14")).readBytes())
                 assertEquals(3, image.files.size)
             }
@@ -52,6 +53,19 @@ class NextIsoDeviceTest {
         val serial = kr.co.iefriends.pcsx2.NativeApp.getGameSerialFromFd(fd.detachFd())?.substringAfterLast(':')
         assertEquals(NextInstallation.SERIAL, serial)
     }
+    @Test fun nativeBootFilenameReaderAcceptsConvertedCreatedIsoPath() {
+        val path = InstrumentationRegistry.getArguments().getString("createdIsoPath")
+        assumeTrue("Requires explicit generated image", path != null)
+        val instrumentation = InstrumentationRegistry.getInstrumentation(); val context = instrumentation.targetContext
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("appops set ${context.packageName} MANAGE_EXTERNAL_STORAGE allow")).use { it.readBytes() }
+        val uri = android.net.Uri.fromFile(File(path!!)).toString()
+        assertTrue("Unconverted file URI must reproduce the native filename failure", kr.co.iefriends.pcsx2.NativeApp.getGameTitle(uri).isBlank())
+        // Exercise the native filename reader/CRC path, not the descriptor-only serial probe.
+        val info = kr.co.iefriends.pcsx2.NativeApp.getGameTitle(NextInstallation.nativeLaunchPath(uri))
+        assertTrue("Native filename reader failed: $info", info.contains(NextInstallation.SERIAL))
+        assertTrue("Native reader must resolve the boot ELF and a nonzero CRC: $info", info.matches(Regex(".*\\|SLUS-21214 \\([0-9A-Fa-f]{8}\\)")) && !info.endsWith("(00000000)"))
+        FileInputStream(File(path)).use { assertTrue("RC4 must detect DVD media", NextIso9660.rc4DetectsDvd(it.channel)) }
+    }
     @Test fun explicitFullImageBootSmoke() {
         val args = InstrumentationRegistry.getArguments()
         assumeTrue("Explicit emulator-only boot smoke", args.getString("bootSmoke") == "true")
@@ -72,13 +86,42 @@ class NextIsoDeviceTest {
             val deadline = System.currentTimeMillis() + 60_000
             while (!runtime.nativeReady.value && System.currentTimeMillis() < deadline) Thread.sleep(100)
             assertTrue("Native initialization did not complete", runtime.nativeReady.value)
+            if (args.getString("testOnlyEmulatorOverride") == "true") {
+                require(context.packageName.endsWith(".qa") && android.os.Build.MODEL.contains("sdk_gphone"))
+                val settings = com.armsx2.config.ConfigStore.resolveForGame(NextInstallation.SERIAL).withJson {
+                    put("renderer", args.getString("testRenderer") ?: "auto")
+                    put("enableFastBoot", args.getString("testFastBoot") != "false")
+                    if (args.getString("testInterpreter") == "true") {
+                        put("recEE", false); put("recIOP", false)
+                        put("recVU0", false); put("recVU1", false)
+                        put("enableFastmem", false)
+                    }
+                }
+                com.armsx2.config.ConfigStore.save(com.armsx2.config.SettingsScope.Game, NextInstallation.SERIAL, settings)
+                instrumentation.runOnMainSync {
+                    // Instrumentation-only override; never compiled into the application APK.
+                    if (runtime.eState.value == com.armsx2.EmuState.EMULATOR_UNSUPPORTED) runtime.eState.value = com.armsx2.EmuState.STOPPED
+                }
+                println("TEST_ONLY_EMULATOR_OVERRIDE renderer=${settings.renderer} fastBoot=${settings.enableFastBoot}")
+            }
             instrumentation.runOnMainSync { runtime.launchGame(android.net.Uri.fromFile(iso).toString(), NextInstallation.gameInfo()) }
-            Thread.sleep(25_000)
-            instrumentation.uiAutomation.takeScreenshot()?.let { bitmap ->
-                File("/sdcard/Download/NEXT-boot-smoke.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-                bitmap.recycle()
+            val seconds = args.getString("testSeconds")?.toIntOrNull()?.coerceIn(25, 180) ?: 25
+            var earlyFrames = -1L
+            for (second in 1..seconds) {
+                Thread.sleep(1000)
+                if (second == 10 || second == 25 || second == seconds) {
+                    if (second == 10) earlyFrames = kr.co.iefriends.pcsx2.NativeApp.getPresentedFrameCount().toLong()
+                    println("BOOT_SMOKE seconds=$second state=${runtime.eState.value} serial=${kr.co.iefriends.pcsx2.NativeApp.getGameSerial()} crc=${kr.co.iefriends.pcsx2.NativeApp.getGameCRC()} frames=${kr.co.iefriends.pcsx2.NativeApp.getPresentedFrameCount()}")
+                    instrumentation.uiAutomation.takeScreenshot()?.let { bitmap ->
+                        File("/sdcard/Download/NEXT-boot-smoke-$second.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                        bitmap.recycle()
+                    }
+                }
             }
             assertEquals(com.armsx2.EmuState.RUNNING, runtime.eState.value)
+            assertNotEquals("Boot ELF was not executed", "00000000", kr.co.iefriends.pcsx2.NativeApp.getGameCRC())
+            assertTrue("Renderer did not present frames", kr.co.iefriends.pcsx2.NativeApp.getPresentedFrameCount() > 0)
+            assertTrue("Renderer stalled after startup; visible game still requires screenshot review", kr.co.iefriends.pcsx2.NativeApp.getPresentedFrameCount().toLong() > earlyFrames)
         } finally { instrumentation.runOnMainSync { runtime.stop(saveAutosave = false); activity.finish() } }
     }
     @Test fun explicitFullAndroidServiceBuild() {
@@ -107,7 +150,8 @@ class NextIsoDeviceTest {
             val path = runtime.prefs.getString(NextIsoTasks.LAST_OUTPUT, null)
             assertNotNull(NextTextureTasks.state.value.message, path)
             val file = File(path!!); assertTrue(file.isFile)
-            assertEquals(3816511488L, file.length())
+            assertEquals(3817193472L, file.length())
+            FileInputStream(file).use { assertTrue("UDF/ISO payload extents must agree", NextUdfBridge.matchesIso(it.channel)) }
             val fd = android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
             assertEquals(NextInstallation.SERIAL, kr.co.iefriends.pcsx2.NativeApp.getGameSerialFromFd(fd.detachFd())?.substringAfterLast(':'))
             assertEquals("save", sentinel.readText()); assertTrue(NextIsoBuilder.pending(root).isEmpty())

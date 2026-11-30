@@ -1,5 +1,12 @@
 # Phase 3 creation and Phase 4 guided setup — 0.3.0-phase3
 
+**Superseded:** physical-device feedback found a BIOS fallback in generated images.
+The 0.3.0 writer's padded directory-length metadata causes incompatible CD/DVD
+classification in RC4's image reader, and its created-file URI needs conversion at
+the native launch boundary. Use 0.3.1 and rebuild old generated images. The file/hash
+checks below were real, but were insufficient to establish boot compatibility.
+See ISO_BOOT_FIX.md for the correction and current validation results.
+
 November 28, 2026. Development APK, package `org.ncaanext.android`, versionCode 4.
 
 ## Implemented behavior

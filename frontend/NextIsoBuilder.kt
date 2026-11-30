@@ -86,6 +86,8 @@ class NextIsoBuilder(private val recipe: NextIsoRecipe, private val freeSpace: (
             status(job, "verifying")
             FileInputStream(partial).use { output ->
                 val built = NextIso9660.inspect(output.channel, cancelled)
+                require(NextIso9660.rc4DetectsDvd(output.channel)) { "Output would be misidentified as CD media by RC4." }
+                require(NextUdfBridge.matchesIso(output.channel)) { "Output DVD UDF and ISO9660 filesystems do not match." }
                 require(built.files.keys == recipe.outputs.map { it.path }.toSet()) { "Output file inventory mismatch." }
                 val total = recipe.outputs.sumOf { it.bytes }; var done = 0L
                 for (expected in recipe.outputs) {

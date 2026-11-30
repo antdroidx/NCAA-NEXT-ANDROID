@@ -94,7 +94,10 @@ def inventory(path, hash_files=False):
                         raise ValueError('ISO file count limit')
 
         directory(primary[156:190])
+        root_length = dual32(primary, 166)
         return {'name': path.name, 'image_bytes': length, 'volume_blocks': blocks,
+                'root_directory_bytes': root_length,
+                'rc4_detected_media': 'CD' if root_length & 0xffff == 2048 else 'DVD',
                 'volume_label': primary[40:72].decode('ascii').rstrip(),
                 'has_ncaa_boot_files': all(x in files for x in ('SYSTEM.CNF', 'SLUS_212.14')),
                 'file_count': len(files), 'files': files}
