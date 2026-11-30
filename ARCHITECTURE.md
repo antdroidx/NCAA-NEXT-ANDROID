@@ -113,6 +113,10 @@ package/signature, version and installation destinations independently.
    and recoverable staging. Input ISO/ZIP stay in place. `NextIsoTasks` uses the
    existing foreground installer service and launch/root guards; no emulator core
    or Windows tool is changed/used. See PHASE3_4_DEVELOPMENT.md for format limits.
+   Patch ZIPs with PS2 ISO Builder `install.txt` are parsed by `NextPatchManifest`.
+   The same writer maps declared replacements/additions/removals to the source
+   inventory, checks optional source and payload hashes, and never executes ZIP
+   scripts. Legacy `mod/` installers remain on their existing path.
 4. Guided setup persists mode/step and detects existing installation folders under
    the selected root. It reuses consent-based adoption and native game/BIOS checks.
    Update availability queries are separate for app/game/textures; checks do not

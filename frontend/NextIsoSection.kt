@@ -83,7 +83,7 @@ fun NextIsoSection(blocked: Boolean, onCreatedSelected: () -> Unit) {
     } catch (e: Exception) { error = e.message } }
     Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("CREATE NEXT 27 ISO", style = MaterialTheme.typography.labelLarge)
-        Text("Create a separate patched image from your original NCAA Football 06 USA ISO and the official installer ZIP. Your original stays in place.")
+        Text("Create a separate patched image from your original NCAA Football 06 USA ISO and a PS2 ISO Builder install.txt patch ZIP or official installer ZIP. Your original stays in place.")
         if (task.busy && task.kind == "iso") {
             Text(task.progress.phase)
             if (task.progress.total > 0) {
@@ -112,8 +112,8 @@ fun NextIsoSection(blocked: Boolean, onCreatedSelected: () -> Unit) {
             }
             Text("Original ISO: ${original?.let { Uri.parse(it).lastPathSegment?.substringAfterLast('/') } ?: "Not selected"}")
             NextButton(onClick = { originalPicker.launch(arrayOf("*/*")) }, enabled = !blocked && !task.busy) { Text("Select original game ISO") }
-            Text("Installer ZIP: ${if (installer == null) "Not selected" else "Selected"}")
-            NextButton(onClick = { installerPicker.launch(arrayOf("*/*")) }, enabled = !blocked && !task.busy && !loadingRelease && release != null) { Text("Select official ${release?.tag ?: ""} installer ZIP") }
+            Text("Patch / installer ZIP: ${if (installer == null) "Not selected" else "Selected"}")
+            NextButton(onClick = { installerPicker.launch(arrayOf("*/*")) }, enabled = !blocked && !task.busy && !loadingRelease && release != null) { Text("Select ${release?.tag ?: "latest"} patch or installer ZIP") }
             NextButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release!!.url))) }.onFailure { error = "No download app is available." } }, enabled = !blocked && !task.busy && !loadingRelease && release != null) { Text("Download ${release?.tag ?: "latest"} ISO installer") }
             Text("Output folder: ${output ?: "Not selected"}")
             NextButton(onClick = { folderPicker.launch(null) }, enabled = !blocked && !task.busy && NextInstallation.hasStoragePermission()) { Text("Choose ISO output folder") }
