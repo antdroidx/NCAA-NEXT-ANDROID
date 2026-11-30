@@ -11,10 +11,13 @@ import java.util.zip.ZipInputStream
 
 data class NextIsoFile(val path: String, val bytes: Long, val sha256: String)
 class NextIsoRecipe(val original: List<NextIsoFile>, val overlay: List<NextIsoFile>,
-                    val archiveBytes: Long = ARCHIVE_BYTES, val archiveHash: String = ARCHIVE_SHA256) {
+                    val archiveBytes: Long = ARCHIVE_BYTES, val archiveHash: String = ARCHIVE_SHA256,
+                    val version: String = "v17.1") {
+    val outputName = "NCAA_NEXT_27_$version.iso"
     val outputs = (original.associateBy { it.path } + overlay.associateBy { it.path }).values.sortedBy { it.path }
     val needed = overlay.sumOf { it.bytes } + outputs.sumOf { (it.bytes + 2047) / 2048 * 2048 } + 8L * 1024 * 1024 + NextTextureInstaller.SPACE_MARGIN
     init {
+        require(version.matches(Regex("v17\\.[0-9]+(?:\\.[0-9]+)?")))
         require(original.isNotEmpty() && original.size <= 10_000 && overlay.isNotEmpty())
         for (files in listOf(original, overlay)) {
             require(files.map { it.path }.distinct().size == files.size)
@@ -27,6 +30,57 @@ class NextIsoRecipe(val original: List<NextIsoFile>, val overlay: List<NextIsoFi
         const val ARCHIVE_SHA256 = "e3e533e9ccd41adf9d400dc18cf8501d74bbe7a44dea87c3e81b2fe5838fa6c1"
         const val MANIFEST_SHA256 = "969c2b84df9689ecf3d1c88a961c19953dc3d412d5a9557093c45efdf434d458"
         const val DOWNLOAD_URL = "https://github.com/ncaanext/ncaa-next-27/releases/download/v17.1/1-NEXT27-V17.1-ISO-INSTALLER.zip"
+        /** Inventory is trusted only after the entire ZIP matches GitHub's published digest. */
+        fun fromInstaller(original: List<NextIsoFile>, version: String, bytes: Long, sha256: String,
+                          input: InputStream, progress: (Long) -> Unit, cancelled: () -> Boolean): NextIsoRecipe {
+            require(bytes in 1..(2L * 1024 * 1024 * 1024) && sha256.matches(Regex("[0-9a-f]{64}")))
+            val digest = MessageDigest.getInstance("SHA-256")
+            var consumed = 0L
+            val counted = object : FilterInputStream(input) {
+                override fun read(): Int {
+                    val one = ByteArray(1); return if (read(one, 0, 1) < 0) -1 else one[0].toInt() and 255
+                }
+                override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                    NextIso9660.cancel(cancelled)
+                    val n = `in`.read(buffer, offset, length)
+                    if (n > 0) { consumed += n; require(consumed <= bytes) { "Installer exceeds published size." }
+                        digest.update(buffer, offset, n); progress(consumed) }
+                    return n
+                }
+            }
+            val overlay = mutableListOf<NextIsoFile>(); val seen = HashSet<String>()
+            var entries = 0; var ignored = 0L; var expanded = 0L
+            val buffer = ByteArray(1024 * 1024)
+            ZipInputStream(BufferedInputStream(counted, 256 * 1024)).use { zip ->
+                while (true) {
+                    NextIso9660.cancel(cancelled)
+                    val entry = zip.nextEntry ?: break
+                    require(++entries < 1000 && safeEntry(entry.name)) { "Unsupported installer archive layout." }
+                    val path = entry.name.substringAfter("/mod/", "")
+                    // Match the v17 desktop installer's cleanup; helper scripts and QKL placeholders are not disc content.
+                    val payload = path.isNotEmpty() && !entry.isDirectory && path != "install.bat" && !path.endsWith(".QKL")
+                    if (payload) require(path.split('/').all { it.matches(Regex("[A-Z0-9_][A-Z0-9_.]{0,30}")) } && seen.add(path)) { "Invalid or duplicate mod file." }
+                    val fileHash = MessageDigest.getInstance("SHA-256"); var size = 0L
+                    while (true) {
+                        NextIso9660.cancel(cancelled); val n = zip.read(buffer); if (n < 0) break
+                        size += n; expanded += n
+                        require(expanded <= 4L * 1024 * 1024 * 1024 && size <= 0xFFFFFFFFL) { "Installer contents exceed supported size." }
+                        if (payload) fileHash.update(buffer, 0, n)
+                        else { ignored += n; require(size <= 8L * 1024 * 1024 && ignored <= 16L * 1024 * 1024 && (!entry.isDirectory || size == 0L)) { "Unexpected installer archive content." } }
+                    }
+                    if (payload) overlay += NextIsoFile(path, size, NextIso9660.hex(fileHash.digest()))
+                    zip.closeEntry()
+                }
+                // ZipInputStream may stop before the central directory or trailing bytes.
+                // Its buffered read-ahead has already passed through the digest.
+                while (counted.read(buffer) >= 0) { }
+                require(consumed == bytes && NextIso9660.hex(digest.digest()) == sha256) { "Installer does not match the official $version release. Select the matching ZIP." }
+            }
+            require(overlay.any { it.path == "SLUS_212.14" }) { "Installer is missing the NEXT game executable." }
+            return NextIsoRecipe(original, overlay, bytes, sha256, version)
+        }
+        fun safeEntry(name: String): Boolean = name.isNotEmpty() && name.none { it in "\\\u0000\t\r\n:" } &&
+            name.split('/').none { it == ".." || it == "." } && !name.startsWith('/')
         fun read(bytes: ByteArray): NextIsoRecipe {
             require(NextIso9660.hex(MessageDigest.getInstance("SHA-256").digest(bytes)) == MANIFEST_SHA256) { "ISO manifest integrity check failed." }
             val rows = bytes.toString(Charsets.UTF_8).lineSequence().filter { it.isNotBlank() }.map {
@@ -57,14 +111,14 @@ class NextIsoBuilder(private val recipe: NextIsoRecipe, private val freeSpace: (
         require(freeSpace(outputRoot) >= recipe.needed) { "Not enough free space for output, mod staging and safety margin." }
         progress(Progress("Validating original game")); val original = inspect(source, cancelled)
         progress(Progress("Verifying official installer", 0, recipe.archiveBytes))
-        archive().use { require(hash(it, recipe.archiveBytes, cancelled) { progress(Progress("Verifying official installer", it, recipe.archiveBytes)) } == recipe.archiveHash) { "Installer does not match the official NEXT 27 v17.1 release. Download the correct ZIP." } }
+        archive().use { require(hash(it, recipe.archiveBytes, cancelled) { progress(Progress("Verifying official installer", it, recipe.archiveBytes)) } == recipe.archiveHash) { "Installer does not match the official NEXT 27 ${recipe.version} release. Download the correct ZIP." } }
         NextIso9660.cancel(cancelled)
         val job = NextTextureInstaller.safe(outputRoot, "NCAA-NEXT-build-${UUID.randomUUID()}")
         check(job.mkdir())
         // Ownership is established before any large output. Unknown folders are never cleaned.
         FileOutputStream(File(job, "owner")).use { it.write(OWNER.toByteArray()); it.fd.sync() }
         val stage = File(job, "payload").apply { check(mkdir()) }
-        val partial = File(job, "NCAA_NEXT_27_v17.1.iso.partial")
+        val partial = File(job, "${recipe.outputName}.partial")
         try {
             status(job, "staging")
             extract(archive, stage, progress, cancelled)
@@ -101,7 +155,7 @@ class NextIsoBuilder(private val recipe: NextIsoRecipe, private val freeSpace: (
             }
             NextIso9660.cancel(cancelled)
             progress(Progress("Finalizing ISO"))
-            val complete = File(job, "NCAA_NEXT_27_v17.1.iso")
+            val complete = File(job, recipe.outputName)
             require(!complete.exists())
             Files.move(partial.toPath(), complete.toPath())
             status(job, "complete")
@@ -109,7 +163,7 @@ class NextIsoBuilder(private val recipe: NextIsoRecipe, private val freeSpace: (
             return complete
         } catch (error: Exception) {
             // No source or installation files were ever written. Preserve uncertain completed output.
-            if (!File(job, "NCAA_NEXT_27_v17.1.iso").exists()) runCatching { remove(stage); Files.deleteIfExists(partial.toPath()); status(job, "discarded") }
+            if (!File(job, recipe.outputName).exists()) runCatching { remove(stage); Files.deleteIfExists(partial.toPath()); status(job, "discarded") }
             throw error
         }
     }
@@ -169,9 +223,9 @@ class NextIsoBuilder(private val recipe: NextIsoRecipe, private val freeSpace: (
         fun discardInterrupted(root: File) {
             for (job in pending(root)) {
                 // A verified/finalized file is never deleted, even if process death preceded status.
-                if (NextTextureInstaller.safe(job, "NCAA_NEXT_27_v17.1.iso").exists()) { remove(NextTextureInstaller.safe(job, "payload")); status(job, "complete"); continue }
+                if (job.listFiles().orEmpty().any { it.name.matches(Regex("NCAA_NEXT_27_v17\\.[0-9]+(?:\\.[0-9]+)?\\.iso")) && it.isFile }) { remove(NextTextureInstaller.safe(job, "payload")); status(job, "complete"); continue }
                 remove(NextTextureInstaller.safe(job, "payload"))
-                Files.deleteIfExists(NextTextureInstaller.safe(job, "NCAA_NEXT_27_v17.1.iso.partial").toPath())
+                job.listFiles().orEmpty().filter { it.name.matches(Regex("NCAA_NEXT_27_v17\\.[0-9]+(?:\\.[0-9]+)?\\.iso\\.partial")) }.forEach { Files.deleteIfExists(it.toPath()) }
                 status(job, "discarded")
             }
         }

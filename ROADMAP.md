@@ -47,10 +47,22 @@
 - [ ] Fully automated asset acquisition and expanded installation discovery.
 - [ ] SoC profiles backed by measured device evidence; full manual overrides.
 - [x] Separate app/game/texture availability checks and pinned compatibility metadata.
-- [ ] Reviewed update application flows beyond current pinned release; measured profile catalog.
+- [x] Latest stable v17 ISO/texture release selection with manual older-version override and verified payloads.
+- [ ] Measured profile catalog and unattended asset acquisition.
 
 ## Phase 5 — maintenance
 
 - [ ] Installation verification and repair with explicit replacement permission.
 - [ ] Save/card/settings backup and restore, integrity checks and recovery UI.
 - [ ] Device matrix, upstream compatibility checks and reproducible release signing.
+
+## Wrapper settings experience
+
+- [x] User confirmed 0.3.5 resolves cold-start BIOS fallback; keep it as the working baseline.
+- [x] NEXT default preset: None deinterlacing, mipmapping Off, texture replacement On,
+  async texture loading On, PS2 bilinear/trilinear, MTVU On; later choices remain editable.
+- [x] Implement the supplied five-category wrapper settings menu, GPU driver import,
+  advanced graphics grouping and responsive category navigation.
+- [x] Add Legacy replacement, precache Off, Skip BIOS/GameDB/patches On and Vulkan
+  defaults with a versioned migration that retains earlier customized choices.
+- [ ] Physical-device settings, custom GPU driver and gameplay acceptance.

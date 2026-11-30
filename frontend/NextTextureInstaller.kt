@@ -20,7 +20,7 @@ class NextTextureInstaller(private val checkpoint: (String) -> Unit = {}, privat
         fun selected(replace: Boolean) = changes.filter { replace || it.oldBlob == null }
         fun needed(replace: Boolean) = selected(replace).sumOf { it.entry.bytes } + SPACE_MARGIN
     }
-    data class Result(val added: Int, val replaced: Int, val preserved: Int, val backup: File)
+    data class Result(val added: Int, val replaced: Int, val preserved: Int, val backup: File, val backupKept: Boolean = true)
 
     fun plan(root: File, manifest: NextTextureManifest, progress: (Progress) -> Unit, cancelled: () -> Boolean): Plan {
         require(root.isDirectory) { "The selected data folder is unavailable." }
@@ -48,13 +48,13 @@ class NextTextureInstaller(private val checkpoint: (String) -> Unit = {}, privat
     }
 
     fun install(plan: Plan, replace: Boolean, source: () -> InputStream,
-                progress: (Progress) -> Unit, cancelled: () -> Boolean): Result = installStaged(plan, replace, progress, cancelled) { selected, stage ->
+                progress: (Progress) -> Unit, cancelled: () -> Boolean, retainBackups: Boolean = true): Result = installStaged(plan, replace, progress, cancelled, retainBackups) { selected, stage ->
         source().use { input -> extract(input, plan.manifest, selected, stage, progress, cancelled) }
     }
 
     /** Fetch only reviewed changes; reuse exactly the same journal/commit/recovery as ZIP installs. */
     fun installFiles(plan: Plan, replace: Boolean, source: (NextTextureEntry) -> InputStream,
-                     progress: (Progress) -> Unit, cancelled: () -> Boolean): Result = installStaged(plan, replace, progress, cancelled) { selected, stage ->
+                     progress: (Progress) -> Unit, cancelled: () -> Boolean, retainBackups: Boolean = true): Result = installStaged(plan, replace, progress, cancelled, retainBackups) { selected, stage ->
         val buffer = ByteArray(256 * 1024)
         for ((index, change) in selected.withIndex()) {
             cancel(cancelled)
@@ -84,7 +84,7 @@ class NextTextureInstaller(private val checkpoint: (String) -> Unit = {}, privat
     }
 
     private fun installStaged(plan: Plan, replace: Boolean, progress: (Progress) -> Unit,
-                              cancelled: () -> Boolean, stageFiles: (List<Change>, File) -> Unit): Result = locked(plan.root) { metadata ->
+                              cancelled: () -> Boolean, retainBackups: Boolean, stageFiles: (List<Change>, File) -> Unit): Result = locked(plan.root) { metadata ->
         check(!hasPending(plan.root)) { "Recover the interrupted texture installation first." }
         val selected = plan.selected(replace)
         require(selected.isNotEmpty()) { "No missing textures to install with this choice." }
@@ -94,7 +94,7 @@ class NextTextureInstaller(private val checkpoint: (String) -> Unit = {}, privat
         val stage = safe(job, "staged").apply { check(mkdir()) }
         properties(job, "state.properties", mapOf("phase" to "staging", "revision" to plan.manifest.revision,
             "added" to plan.added.toString(), "replaced" to (if (replace) plan.conflicts else 0).toString(),
-            "preserved" to (if (replace) 0 else plan.conflicts).toString()))
+            "preserved" to (if (replace) 0 else plan.conflicts).toString(), "retainBackups" to retainBackups.toString()))
         try {
             stageFiles(selected, stage)
             cancel(cancelled)
@@ -126,8 +126,12 @@ class NextTextureInstaller(private val checkpoint: (String) -> Unit = {}, privat
             }
             durable(job, "manifest.tsv", plan.manifest.entries.joinToString("") { "${it.blob}\t${it.bytes}\t${it.path}\n" })
             setPhase(job, "complete")
-            runCatching { removeOwnedTree(stage) } // Never discard backups because optional cleanup failed.
-            Result(plan.added, if (replace) plan.conflicts else 0, if (replace) 0 else plan.conflicts, job)
+            checkpoint("after-complete")
+            // Keep rollback possible until the entire verified update has committed.
+            // A durable complete state makes interrupted backup removal safe to retry.
+            if (!retainBackups) removeOwnedTree(safe(job, "backup"))
+            runCatching { removeOwnedTree(stage) }
+            Result(plan.added, if (replace) plan.conflicts else 0, if (replace) 0 else plan.conflicts, job, retainBackups)
         } catch (error: Exception) {
             if (phase(job) == "committing") {
                 try { rollback(plan.root, job); setPhase(job, "rolledback"); removeOwnedTree(stage) }
@@ -209,8 +213,13 @@ class NextTextureInstaller(private val checkpoint: (String) -> Unit = {}, privat
     }
 
     fun recover(root: File, progress: (Progress) -> Unit) = locked(root) { metadata ->
-        for (job in jobs(metadata).filter { phase(it) !in TERMINAL }) {
+        for (job in jobs(metadata).filter { phase(it) !in TERMINAL || pendingBackupRemoval(it) }) {
             progress(Progress("Recovering interrupted installation", detail = job.name))
+            if (pendingBackupRemoval(job)) {
+                removeOwnedTree(safe(job, "backup"))
+                removeOwnedTree(safe(job, "staged"))
+                continue // The update committed; never restore the outdated files during cleanup.
+            }
             if (phase(job) == "unknown" && !safe(job, "operations.tsv").exists() && !safe(job, "backup").exists()) {
                 removeOwnedTree(job) // Process died during job creation, before a write plan existed.
                 continue
@@ -286,12 +295,14 @@ class NextTextureInstaller(private val checkpoint: (String) -> Unit = {}, privat
         private fun jobs(metadata: File) = metadata.listFiles().orEmpty().filter { it.isDirectory && it.name.matches(Regex("job-[0-9a-f-]{36}")) }
         private fun readProperties(job: File): Properties = Properties().apply { safe(job, "state.properties").inputStream().use(::load) }
         private fun phase(job: File): String = runCatching { readProperties(job).getProperty("phase") }.getOrDefault("unknown")
+        private fun pendingBackupRemoval(job: File): Boolean = phase(job) == "complete" &&
+            readProperties(job).getProperty("retainBackups", "true") == "false" && safe(job, "backup").exists()
         private fun checkOwner(metadata: File) {
             require(safe(metadata, "owner").readText() == OWNER) { "Installer metadata folder is not owned by NCAA NEXT." }
         }
         fun hasPending(root: File): Boolean = runCatching {
             val metadata = safe(root, ".ncaa-next-textures")
-            if (!metadata.exists()) false else { checkOwner(metadata); jobs(metadata).any { phase(it) !in TERMINAL } }
+            if (!metadata.exists()) false else { checkOwner(metadata); jobs(metadata).any { phase(it) !in TERMINAL || pendingBackupRemoval(it) } }
         }.getOrDefault(true)
         fun summary(root: File): String {
             val metadata = safe(root, ".ncaa-next-textures")
@@ -301,8 +312,11 @@ class NextTextureInstaller(private val checkpoint: (String) -> Unit = {}, privat
             val last = jobs(metadata).filter { phase(it) == "complete" }.maxByOrNull { it.lastModified() }
                 ?: return "No completed texture installation recorded."
             val p = readProperties(last)
-            val backup = if (p.getProperty("replaced", "0").toInt() > 0) "\nBackups: ${last.path}/backup" else ""
-            return "v17.1: ${p.getProperty("added")} added, ${p.getProperty("replaced")} replaced, ${p.getProperty("preserved")} local files preserved.$backup"
+            val backup = if (p.getProperty("replaced", "0").toInt() > 0) {
+                if (p.getProperty("retainBackups", "true") == "false") "\nReplaced without keeping backups."
+                else "\nBackups: ${last.path}/backup"
+            } else ""
+            return "Textures: ${p.getProperty("added")} added, ${p.getProperty("replaced")} replaced, ${p.getProperty("preserved")} local files preserved.$backup"
         }
         private fun <T> locked(root: File, block: (File) -> T): T {
             val metadata = safe(root, ".ncaa-next-textures")

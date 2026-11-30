@@ -514,3 +514,188 @@ test is claimed. The user requested a separate desktop tool, named PS2-ISO-Build
 then clarified add/remove/replace editing of existing ISO contents. Independent
 source repository: https://github.com/antdroidx/PS2-ISO-Builder. The desktop code
 reuses the working ISO/UDF creator; Android emulator/native code is unchanged.
+# Latest release selection (0.3.3)
+
+Replaced the v17.1-only download flow with official GitHub release metadata.
+The ISO installer defaults to latest stable v17, permits explicit older versions,
+and uses the actual asset filename. Requests snapshot release metadata; requirement
+checks derive payload inventories only after verifying the entire ZIP against
+GitHub's published size/SHA-256. Builds verify the ZIP again and verify every output
+file. Desktop helper scripts and deleted QKL placeholders are excluded. Output
+filenames and interrupted-build cleanup now support the selected version.
+
+Texture checks follow the same release choice, resolve immutable tag commits,
+and reuse the bundled inventory or enumerate bounded Git trees with truncated-tree
+fallback. Downloads retain Git blob validation and existing custom-file protections.
+No unattended game replacement or APK updater was added. Standalone CI version
+is now 0.3.3-phase3 / code 7. Initial local validation did not produce a signed APK.
+
+Validation: Android Kotlin and test compilation passed in the prepared UDF replay
+tree. Gradle NEXT tests: 61 tests, zero failures, two optional fixture tests skipped.
+Independent JVM run: 53 tests passed. Live GitHub metadata selected the renamed
+1-NEXT27-V17.2-ISO-INSTALLER.zip (1,348,205,279 bytes), whose SHA-256 matched
+73e1fc32250a2dea029c93996b249da0ff57c3ade5b99ab07ebc72b0c33f9d24.
+Built a separate v17.2 ISO from the local original without changing the source;
+all output hashes passed. Independent pycdlib audit matched all 82 ISO/UDF files
+and payloads (3,820,001,280-byte image). Live texture lookup resolved 55,640 files
+at e6e7704e288f1703c647028cdf13976d697efee3, shared by v17.1 and v17.2.
+Evidence is under ignored artifacts/release-selection. Physical v17.2 gameplay
+and on-device UI acceptance were not performed for this change.
+
+Online APK build: GitHub Actions run 46322218526 completed successfully for commit
+1cd4c78d7c24458d016f584045626266b47c58c7. CI ran 106 JVM tests with zero
+failures and one optional skip, and passed APK/DEX/native/signing checks. Artifact
+NCAA-NEXT-Android-0.3.3-phase3.apk has SHA-256
+b482ba1ef2ebe742f8d89536b197841e9b67533b324b4b74c0989a4c22906f55.
+It uses the retained development certificate
+5ebc083bc7172d222baed10a4ad5d53d89bcbcab07ddefc739cb77c863aa4fd2,
+matching the 0.3.2 APK, and versionCode 7. All RC4 native hashes match. Downloaded
+and checksum-verified under ignored out/latest-releases-online. This is an
+update-compatible development build, not a production-signed public release.
+Run: https://github.com/antdroidx/NCAA-NEXT-ANDROID/actions/runs/46322218526
+
+## Texture replacement and direct NEXT boot (0.3.4)
+
+Added an explicit no-retained-backup replacement option alongside backup-and-replace.
+Both Source ZIP and selective file installation pass the choice through the service
+and journal. Old files remain available only for rollback until commit completes;
+no-backup completion deletes them. Recovery rolls back interrupted commits, but
+finishes deletion after an already-complete update without restoring outdated files.
+Old journal entries retain their previous backup behavior. Summary text reports the
+chosen backup behavior and no longer labels all installations v17.1.
+
+NEXT startup now resolves EnableFastBoot=true for SLUS-21214 and explicitly stages
+that key into the game INI even when global already enables it, preventing inherited
+full-BIOS settings or stale INI values from winning during initialization. It uses
+an in-memory settings copy and leaves saved preferences, other games, and BIOS
+launch unchanged. The runtime hook covers deferred cold launch and reset too.
+Physical-device reproduction of the reported intermittent BIOS browser remains
+unavailable; tests cover the settings emitted to the core rather than proving
+on-device boot behavior.
+
+Standalone CI version: 0.3.4-phase3 / code 8. Local Android compilation and 68 NEXT
+tests passed (zero failures, two optional skips). Standalone JVM texture/ISO/release
+suite: 57 tests with zero failures. Added regression coverage for ZIP/file no-backup
+replacement, interrupted commit rollback, completed-update cleanup after process
+death, explicit direct-boot emission, and preservation of unrelated settings.
+
+Online 0.3.4 build: run 46325839914 succeeded for commit
+97d95d095af1c68d6a6f732386e4667dc20143b1. CI completed 113 tests with zero
+failures and one optional skip; APK/DEX/native audits passed. Downloaded APK
+SHA-256: d10ea4f3ffce8d8f42d59e6311230e3dc2b90adac2a9758de98d07ab6a926f8d.
+VersionCode 8 and the retained development signing certificate match the expected
+update lineage. All native hashes still match RC4. The APK is saved under ignored
+out/direct-boot-online. Intermittent BIOS-browser behavior still needs physical
+user-device confirmation; settings-level regression checks passed.
+https://github.com/antdroidx/NCAA-NEXT-ANDROID/actions/runs/46325839914
+
+## Cold-start ISO reader ownership (0.3.5)
+
+The user's failed-first-boot log proves the selected ISO and fast-boot settings
+are valid: RUNVM_PATH is nonempty, SLUS-21214 and the 7,245,824-byte ELF are
+recognized, and BOOTSHAPE reports fastboot=1, src=0, disctype=0x14, nvm=1. At
+5.7504 seconds EELOAD then fails reading sector 16, disables fast boot, and loads
+an empty ELF. Subsequent reads report a zero-block ISO. This contradicts the
+earlier settings-only diagnosis.
+
+DiscIdentity.resolve falls back to getGameTitle while the running CRC is still
+zero on cold start. The native title fallback calls PopulateEntryFromPath, which
+opens/closes the GLOBAL CDVD reader. The emulation menu requests this CRC during
+startup. A process-lifetime metadata cache explains why a second launch works.
+
+Added withIdleDiscAccess using the SAME vmLifecycleLock as beginRun. Guarded
+DiscIdentity's native title probe and RaLibrary's image hash probe. The lock is
+held from the idle check until the native probe returns, preventing a check/use
+race. VM ownership is reserved before the queued run begins; probes are refused
+until both shutdown/run return and the UI completion barrier releases ownership.
+Cached metadata and live-VM CRC reads remain available. No native library changed.
+
+Local Android compilation and 72 NEXT tests passed (zero failures, two optional
+skips). Four new regression tests simulate the cold metadata cache miss closing a
+mounted disc, cover shutdown gating, prove an in-flight probe serializes with
+launch, and ensure exceptions release the lock. Physical-device cold-start
+acceptance remains pending. Standalone version is 0.3.5-phase3 / code 9.
+
+Online 0.3.5 build succeeded: run 46328802332, source commit
+256e269af8b0e292aab07574218e46b9e5273ed4. CI ran 117 tests with zero
+failures and one optional skip. APK/DEX/native audits passed. Downloaded and
+checksum-verified APK: out/cold-start-online/NCAA-NEXT-Android-0.3.5-phase3.apk.
+SHA-256: 3f488cc698dca2ebc45cc0d629228d2b5bec69cd3702d413347193d7e89bc083.
+VersionCode 9; retained development signer matches prior builds; all native
+libraries match RC4. Physical first-launch confirmation remains pending.
+https://github.com/antdroidx/NCAA-NEXT-ANDROID/actions/runs/46328802332
+
+## NEXT performance defaults (0.3.6)
+
+User confirmed the 0.3.5 cold-start fix works; retain that source/native/signing
+lineage as the working baseline. The next UI phase is a simpler wrapper settings
+menu focused on performance and user experience, with its contents pending the
+user's list. No new settings menu layout is introduced in this change.
+
+Added a one-time preset for new and existing SLUS-21214 profiles: deinterlacing
+None/Off (enum 1, not Auto=0), hardware/software mipmapping false, replacement
+textures true, async texture loading true, bilinear PS2 (2), trilinear PS2 (1),
+and MTVU true. Other fields and other games remain unchanged. The defaults are
+stored as editable per-game overrides, not re-forced on every launch. A private
+version marker travels with the profile backup and survives normal override saves;
+restores therefore retain later user choices. Clearing game overrides reseeds the
+preset. ConfigStore applies it before resolving the NEXT game settings.
+
+Local Android compilation and 76 NEXT tests passed: zero failures, two optional
+skips. Tests check the actual emitted native keys and values, preservation of
+unrelated settings, one-time application, restored custom profiles, reset behavior,
+and exclusion of other games. Standalone version: 0.3.6-phase3 / code 10.
+
+Online 0.3.6 build succeeded: run 46330813527, source commit
+7e40254f7166d0f238870f6a10470bbe01e9780e. CI completed 121 tests with zero
+failures and one optional skip; APK/DEX/native audits passed. Downloaded APK:
+out/performance-defaults-online/NCAA-NEXT-Android-0.3.6-phase3.apk.
+SHA-256: 34597e6fafe911bbacc9465493afba9d35ab54b01e73f3f22e3fd27987559ce7.
+VersionCode 10; retained development signing certificate matches the working
+0.3.5 baseline, and all native library hashes match RC4. Physical-device preset
+UI confirmation remains pending. The new settings menu awaits the user's list.
+https://github.com/antdroidx/NCAA-NEXT-ANDROID/actions/runs/46330813527
+
+
+## 2026-11-29 — focused wrapper settings (0.4.0)
+
+Implemented the supplied settings list with five routes: Performance, Graphics
+Settings, Controls, Hotkeys and On-Screen Options. Graphics includes custom Vulkan
+driver import, the requested display/filtering/blending options and Anti-Blur,
+Sync to Host Refresh and Dithering. Reused full upstream input/OSD tabs; shared
+hotkeys and device preferences retain upstream scope. Launcher opens the NEXT
+profile directly, including before ISO selection; full tools remain accessible.
+Compact controller-friendly choice dialogs keep the graphics list readable.
+Wide displays show a scrolling category sidebar.
+
+Preset migration v2 adds Legacy replacement, precache Off, Skip BIOS On, GameDB
+fixes On, compatibility patches On and a Vulkan default. Profiles migrated to v1
+retain later changes to the first preset and an explicitly selected graphics API.
+The accepted cold-start fix and RC4 native libraries are unchanged.
+
+Local debug and instrumentation APK compilation passed. 77 NEXT JVM tests:
+zero failures/errors, two optional fixture skips. Isolated API36 AVD package
+org.ncaanext.android.settingsqa passed the opt-in defaults/persistence fixture.
+ADB UI-tree and screenshot checks covered portrait root, both Performance
+controls, compact graphics chooser, all graphics groups, full Controls groups,
+Hotkeys, On-Screen Options and wide landscape navigation. Changing NEXT texture
+filtering to Nearest persisted across reopening while global filtering stayed
+PS2. Driver download/import controls were present; actual custom-driver execution
+requires a supported physical GPU. No BIOS/game boot was attempted for UI QA.
+
+A hardware Back press initially traversed two routes: native key-down handling
+and Android predictive Back completion both navigated. Stack traces identified
+both callers. NEXT settings now delegate KEYCODE_BACK to Compose while gamepad B
+keeps native handling. Rechecked controller manager -> Controls -> category root
+with one Back press per step. No crash-buffer entries during the final review.
+Online APK build and audit results follow below when available.
+
+Online build succeeded: run 46339061790, source commit
+ebb204ca5a61163472a4cb5e452bb4f93c4dea11. CI completed 122 JVM tests,
+zero failures/errors and 1 optional skip. APK/DEX/native audits passed.
+Downloaded APK hash independently matches the report: a7b624b73b9ead6fed6daf2d86916bc38c3d6c21633f8c2448d82de77787073d.
+All 14 native libraries match RC4 exactly, and retained development certificate
+5ebc083bc7172d222baed10a4ad5d53d89bcbcab07ddefc739cb77c863aa4fd2 matches
+prior working builds. App ID org.ncaanext.android; version 0.4.0-settings/code 11.
+APK: out/settings-menu-online/NCAA-NEXT-Android-0.4.0-settings.apk.
+https://github.com/antdroidx/NCAA-NEXT-ANDROID/actions/runs/46339061790

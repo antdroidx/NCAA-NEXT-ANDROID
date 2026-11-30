@@ -16,6 +16,7 @@ import com.armsx2.ui.common.ConfirmOverlay
 import com.armsx2.ui.common.NotifyOverlay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import java.io.File
 
 @Composable
@@ -29,6 +30,30 @@ fun NextIsoSection(blocked: Boolean, onCreatedSelected: () -> Unit) {
     var discard by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf(false) }
     val prefs = Runtime.prefs
+    val scope = rememberCoroutineScope()
+    var release by remember { mutableStateOf(prefs.getString(NextIsoTasks.RELEASE, null)?.let { runCatching { NextGameRelease.read(it) }.getOrNull() }) }
+    var releaseChoice by remember { mutableStateOf(prefs.getString(NextIsoTasks.RELEASE_CHOICE, "latest") ?: "latest") }
+    var loadingRelease by remember { mutableStateOf(false) }
+    var releaseError by remember { mutableStateOf<String?>(null) }
+    var older by remember { mutableStateOf<List<NextGameRelease>?>(null) }
+    var choosingVersion by remember { mutableStateOf(false) }
+    fun chooseRelease(value: NextGameRelease, choice: String) {
+        val edit = prefs.edit().putString(NextIsoTasks.RELEASE, value.json()).putString(NextIsoTasks.RELEASE_CHOICE, choice)
+        if (release?.tag != value.tag) edit.remove(NextIsoTasks.INSTALLER)
+        edit.commit()
+        release = value; releaseChoice = choice; NextIsoTasks.review.value = null
+        NextTextureTasks.state.value = NextTextureTasks.State(); revision++
+    }
+    fun refreshLatest(choice: String = "latest") {
+        if (loadingRelease) return
+        loadingRelease = true; releaseError = null
+        scope.launch {
+            try { chooseRelease(withContext(Dispatchers.IO) { NextGameRelease.selected(choice) }, choice) }
+            catch (e: Exception) { releaseError = "Could not check latest release: ${e.message}" }
+            finally { loadingRelease = false }
+        }
+    }
+    LaunchedEffect(Unit) { if (!task.busy && (releaseChoice == "latest" || release == null)) refreshLatest(releaseChoice) }
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     fun select(key: String, uri: Uri) {
         try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -57,8 +82,8 @@ fun NextIsoSection(blocked: Boolean, onCreatedSelected: () -> Unit) {
         NextTextureTasks.start(context, action, request)
     } catch (e: Exception) { error = e.message } }
     Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("CREATE NEXT 27 v17.1 ISO", style = MaterialTheme.typography.labelLarge)
-        Text("Create a separate patched image from your original NCAA Football 06 USA ISO and the official v17.1 installer ZIP. Your original stays in place.")
+        Text("CREATE NEXT 27 ISO", style = MaterialTheme.typography.labelLarge)
+        Text("Create a separate patched image from your original NCAA Football 06 USA ISO and the official installer ZIP. Your original stays in place.")
         if (task.busy && task.kind == "iso") {
             Text(task.progress.phase)
             if (task.progress.total > 0) {
@@ -68,21 +93,38 @@ fun NextIsoSection(blocked: Boolean, onCreatedSelected: () -> Unit) {
             if (task.progress.detail.isNotBlank()) Text(task.progress.detail)
             if (task.cancellable) NextButton(onClick = { NextTextureTasks.cancel(context) }) { Text("Cancel ISO creation") }
         } else {
+            Text("Game version: ${release?.tag ?: "Checking latest release…"}${if (releaseChoice == "latest") " · latest by default" else " · manually selected"}")
+            if (loadingRelease) LinearProgressIndicator(Modifier.fillMaxWidth())
+            releaseError?.let { Text(it); if (release != null) Text("Last selected version: ${release!!.tag}. Retry to check for a newer release.") }
+            NextButton(onClick = { refreshLatest() }, enabled = !blocked && !task.busy && !loadingRelease) { Text("Use latest release / refresh") }
+            NextButton(onClick = {
+                choosingVersion = !choosingVersion
+                if (choosingVersion && older == null) scope.launch {
+                    try { older = withContext(Dispatchers.IO) { NextGameRelease.older() } }
+                    catch (e: Exception) { older = listOf(NextGameRelease.LEGACY); releaseError = "Could not list releases: ${e.message}. Bundled v17.1 is available offline." }
+                }
+            }, enabled = !blocked && !task.busy && !loadingRelease) { Text("Choose older version manually") }
+            if (choosingVersion) {
+                if (older == null) Text("Loading releases…")
+                older?.forEach { value ->
+                    NextButton(onClick = { chooseRelease(value, value.tag); choosingVersion = false }, enabled = !blocked && !task.busy && !loadingRelease) { Text("Use ${value.tag}") }
+                }
+            }
             Text("Original ISO: ${original?.let { Uri.parse(it).lastPathSegment?.substringAfterLast('/') } ?: "Not selected"}")
             NextButton(onClick = { originalPicker.launch(arrayOf("*/*")) }, enabled = !blocked && !task.busy) { Text("Select original game ISO") }
             Text("Installer ZIP: ${if (installer == null) "Not selected" else "Selected"}")
-            NextButton(onClick = { installerPicker.launch(arrayOf("*/*")) }, enabled = !blocked && !task.busy) { Text("Select official v17.1 installer ZIP") }
-            NextButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(NextIsoRecipe.DOWNLOAD_URL))) }.onFailure { error = "No download app is available." } }, enabled = !task.busy) { Text("Download official ISO installer") }
+            NextButton(onClick = { installerPicker.launch(arrayOf("*/*")) }, enabled = !blocked && !task.busy && !loadingRelease && release != null) { Text("Select official ${release?.tag ?: ""} installer ZIP") }
+            NextButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release!!.url))) }.onFailure { error = "No download app is available." } }, enabled = !blocked && !task.busy && !loadingRelease && release != null) { Text("Download ${release?.tag ?: "latest"} ISO installer") }
             Text("Output folder: ${output ?: "Not selected"}")
             NextButton(onClick = { folderPicker.launch(null) }, enabled = !blocked && !task.busy && NextInstallation.hasStoragePermission()) { Text("Choose ISO output folder") }
             if (!NextInstallation.hasStoragePermission()) Text("Grant file access using the data-folder selection first.")
             if (pending) NextButton(onClick = { discard = true }, enabled = !blocked && !task.busy) { Text("Discard interrupted build staging") }
             else {
-                NextButton(onClick = { start("iso-check") }, enabled = !blocked && !task.busy && original != null && installer != null && output != null) { Text("Check ISO creation requirements") }
+                NextButton(onClick = { start("iso-check") }, enabled = !blocked && !task.busy && !loadingRelease && release != null && original != null && installer != null && output != null) { Text("Check ISO creation requirements") }
                 checked?.let {
                     Text("Original: ${it.files} files. Required free space: ${gibIso(it.needed)} GiB including temporary mod files and safety margin. Free: ${gibIso(File(output!!).usableSpace)} GiB.")
                     Text("The installer is verified before staging. The output is checked against every expected file hash before it becomes selectable.")
-                    NextButton(onClick = { confirm = true }, enabled = !blocked && !task.busy && File(output!!).usableSpace >= it.needed) { Text("Create separate patched ISO") }
+                    NextButton(onClick = { confirm = true }, enabled = !blocked && !task.busy && !loadingRelease && File(output!!).usableSpace >= it.needed) { Text("Create separate patched ISO") }
                 }
             }
             if (last != null) {

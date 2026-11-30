@@ -201,6 +201,48 @@ class NextTextureInstallerTest {
 
     private class ProcessDeath : Error("Simulated process death")
 
+    @Test fun zipReplacementWithoutBackupKeepsOnlyUpdatedFiles() = fixture { root ->
+        put(root, "team/a.png", "outdated official")
+        val custom = put(root, "user-customs/custom.png", "custom")
+        val installer = NextTextureInstaller()
+        val result = installer.install(plan(root), true, { zip().inputStream() }, {}, { false }, retainBackups = false)
+        assertEquals(1, result.replaced); assertFalse(result.backupKept)
+        assertArrayEquals(images.getValue("team/a.png"), target(root, "team/a.png").readBytes())
+        assertEquals("custom", custom.readText())
+        assertFalse(File(result.backup, "backup").exists())
+        assertFalse(NextTextureInstaller.hasPending(root))
+        assertTrue(NextTextureInstaller.summary(root).contains("without keeping backups"))
+    }
+    @Test fun selectiveReplacementWithoutBackupDiscardsOldFiles() = fixture { root ->
+        put(root, "team/a.png", "outdated official")
+        val result = NextTextureInstaller().installFiles(plan(root), true, { images.getValue(it.path).inputStream() }, {}, { false }, retainBackups = false)
+        assertEquals(1, result.replaced); assertFalse(File(result.backup, "backup").exists())
+        images.forEach { (path, bytes) -> assertArrayEquals(bytes, target(root, path).readBytes()) }
+    }
+    @Test fun interruptedNoBackupCommitStillRestoresOriginals() = fixture { root ->
+        put(root, "team/a.png", "outdated official")
+        val installer = NextTextureInstaller(checkpoint = { if (it.startsWith("after-install:")) throw ProcessDeath() })
+        assertThrows(ProcessDeath::class.java) {
+            installer.installFiles(plan(root), true, { images.getValue(it.path).inputStream() }, {}, { false }, retainBackups = false)
+        }
+        NextTextureInstaller().recover(root) {}
+        assertEquals("outdated official", target(root, "team/a.png").readText())
+        assertFalse(NextTextureInstaller.hasPending(root))
+    }
+    @Test fun interruptedNoBackupCleanupKeepsNewFilesAndRemovesOldOnRecovery() = fixture { root ->
+        put(root, "team/a.png", "outdated official")
+        val installer = NextTextureInstaller(checkpoint = { if (it == "after-complete") throw ProcessDeath() })
+        assertThrows(ProcessDeath::class.java) {
+            installer.installFiles(plan(root), true, { images.getValue(it.path).inputStream() }, {}, { false }, retainBackups = false)
+        }
+        assertTrue(NextTextureInstaller.hasPending(root))
+        NextTextureInstaller().recover(root) {}
+        assertFalse(NextTextureInstaller.hasPending(root))
+        images.forEach { (path, bytes) -> assertArrayEquals(bytes, target(root, path).readBytes()) }
+        assertFalse(root.walkTopDown().any { it.name == "backup" && it.isDirectory })
+        NextTextureInstaller().recover(root) {}
+    }
+
     @Test fun processDeathAfterBackupCanBeRecovered() = fixture { root ->
         put(root, "team/a.png", "custom edit")
         val installer = NextTextureInstaller(checkpoint = { if (it.startsWith("after-backup:")) throw ProcessDeath() })

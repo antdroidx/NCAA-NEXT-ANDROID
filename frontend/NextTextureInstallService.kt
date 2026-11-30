@@ -25,13 +25,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 object NextTextureTasks {
     data class State(val busy: Boolean = false, val cancellable: Boolean = false,
         val progress: NextTextureInstaller.Progress = NextTextureInstaller.Progress(""),
-        val plan: NextTextureInstaller.Plan? = null, val source: String? = null, val message: String = "", val kind: String = "textures")
+        val plan: NextTextureInstaller.Plan? = null, val source: String? = null, val message: String = "", val kind: String = "textures",
+        val release: String = "")
     val state = MutableStateFlow(State())
     val busy get() = state.value.busy
 
     fun blocksLaunch(): Boolean = busy || Runtime.systemDirPosix()?.let { NextTextureInstaller.hasPending(File(it)) } == true
 
-    fun start(context: Context, action: String, source: String? = null, replace: Boolean = false) {
+    fun start(context: Context, action: String, source: String? = null, replace: Boolean = false, retainBackups: Boolean = true) {
         if (busy) return
         check(NextInstallation.dataAccessible(context)) { "Select a writable data folder first." }
         check(Runtime.textureInstallAllowed()) {
@@ -42,7 +43,7 @@ object NextTextureTasks {
         state.value = current.copy(busy = true, cancellable = true, message = "", kind = if (action.startsWith("iso-")) "iso" else "textures", progress = NextTextureInstaller.Progress("Preparing"))
         try {
             ContextCompat.startForegroundService(context, Intent(context, NextTextureInstallService::class.java)
-                .setAction(action).putExtra("root", root).putExtra("source", source).putExtra("replace", replace))
+                .setAction(action).putExtra("root", root).putExtra("source", source).putExtra("replace", replace).putExtra("retainBackups", retainBackups))
         } catch (error: Exception) { state.value = current.copy(message = error.message.orEmpty()); throw error }
     }
 
@@ -125,13 +126,16 @@ class NextTextureInstallService : Service() {
         if (intent.action == "recover") {
             update(NextTextureInstaller.Progress("Recovering interrupted installation"))
             installer.recover(root, ::update)
-            NextTextureTasks.state.value = NextTextureTasks.State(busy = true, message = "Recovery complete. Existing files were restored; interrupted staging was removed.")
+            NextTextureTasks.state.value = NextTextureTasks.State(busy = true, message = "Recovery complete. Interrupted changes resolved and temporary files removed.")
             return
         }
         if (intent.action == "check") {
-            val manifest = loadManifest(this)
+            val choice = Runtime.prefs.getString(NextIsoTasks.RELEASE_CHOICE, "latest") ?: "latest"
+            update(NextTextureInstaller.Progress("Checking ${if (choice == "latest") "latest release" else choice} textures"))
+            val release = NextGameRelease.selected(choice)
+            val manifest = NextReleaseTextures.load(release.tag, { loadManifest(this) }, cancelled::get)
             val plan = installer.plan(root, manifest, ::update, cancelled::get)
-            NextTextureTasks.state.value = NextTextureTasks.State(busy = true, plan = plan, source = intent.getStringExtra("source"), message = "Review the installation below.")
+            NextTextureTasks.state.value = NextTextureTasks.State(busy = true, plan = plan, source = intent.getStringExtra("source"), message = "Review the installation below.", release = release.tag)
             return
         }
         check(intent.action == "install")
@@ -140,6 +144,7 @@ class NextTextureInstallService : Service() {
         check(plan.root.canonicalPath == root.path) { "The data folder changed. Check the installation again." }
         val source = previous.source
         val replace = intent.getBooleanExtra("replace", false)
+        val retainBackups = intent.getBooleanExtra("retainBackups", true)
         val result = if (source == null && plan.selected(replace).size < plan.manifest.entries.size) {
             installer.installFiles(plan, replace, { entry ->
                 check(!cancelled.get()) { "Cancelled" }
@@ -148,17 +153,17 @@ class NextTextureInstallService : Service() {
                 object : java.io.FilterInputStream(input) {
                     override fun close() { try { super.close() } finally { conn.disconnect(); if (connection === conn) connection = null } }
                 }
-            }, ::update, cancelled::get)
+            }, ::update, cancelled::get, retainBackups)
         } else installer.install(plan, replace, {
             if (source == null) {
                 update(NextTextureInstaller.Progress("Downloading full Source ZIP for new installation"))
-                val conn = openGitHub(NextTextureManifest.ARCHIVE_URL)
+                val conn = openGitHub("https://codeload.github.com/ncaanext/ncaa-next-27/zip/${plan.manifest.revision}")
                 conn.inputStream
             } else {
                 update(NextTextureInstaller.Progress("Reading / verifying Source ZIP", 0, plan.manifest.entries.size.toLong()))
                 contentResolver.openInputStream(Uri.parse(source)) ?: throw IOException("The selected Source ZIP is no longer readable. Select it again.")
             }
-        }, ::update, cancelled::get)
+        }, ::update, cancelled::get, retainBackups)
         // The native index is derived data; only exact generated index names are invalidated.
         val cache = NextTextureInstaller.safe(root, "cache")
         var stale = false
@@ -166,7 +171,7 @@ class NextTextureInstallService : Service() {
             .forEach { if (!it.delete()) stale = true }
         NextTextureTasks.state.value = NextTextureTasks.State(busy = true, message =
             "Textures installed: ${result.added} added, ${result.replaced} replaced, ${result.preserved} local files kept.\n" +
-            (if (result.replaced > 0) "Backups retained at ${result.backup.path}/backup." else "Existing textures were preserved.") + if (stale) "\nRefresh the texture index in emulator settings before playing." else "\nRestart the game to use the new textures.")
+            (if (result.replaced > 0) { if (result.backupKept) "Backups retained at ${result.backup.path}/backup." else "Outdated textures replaced. No backups kept." } else "Existing textures were preserved.") + if (stale) "\nRefresh the texture index in emulator settings before playing." else "\nRestart the game to use the new textures.")
     }
 
     private fun openGitHub(url: String): HttpURLConnection {

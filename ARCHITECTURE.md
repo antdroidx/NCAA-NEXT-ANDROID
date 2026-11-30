@@ -116,8 +116,24 @@ package/signature, version and installation destinations independently.
 4. Guided setup persists mode/step and detects existing installation folders under
    the selected root. It reuses consent-based adoption and native game/BIOS checks.
    Update availability queries are separate for app/game/textures; checks do not
-   install content or alter pinned compatibility. Measured profiles and automatic
-   update/repair application remain future work; manual overrides stay authoritative.
+   install content. ISO downloads default to GitHub latest; users can select older
+   stable v17 releases. Requests snapshot release metadata and derive payload hashes
+   only from a ZIP verified against the published asset digest. Texture checks use
+   the selected release tag and immutable commit, reusing the bundled inventory
+   when possible or building a bounded Git tree inventory. Measured profiles and
+   unattended installation remain future work; manual overrides stay authoritative.
+
+## Focused NEXT settings
+
+`NextSettingsScreen` routes through the existing per-game SettingsViewModel and
+InGameOverlay save path. Performance and Graphics expose the requested fields;
+Controls, Hotkeys and On-Screen reuse upstream tabs. Controller device management
+returns to NEXT Controls. Shared hotkeys/device preferences retain their original
+scope. Platform Back owns NEXT settings key-back events, while gamepad B keeps
+the native frontend path, avoiding Android predictive-Back double navigation.
+`NextPerformanceDefaults` migrates raw profile JSON to version 2 once, preserving
+the first preset's later edits and explicit graphics API choices. The native core
+and the accepted cold-start disc-reader guard remain unchanged.
 
 ## Verification limits
 

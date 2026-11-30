@@ -29,6 +29,59 @@ class NextIsoBuilderTest {
     }
     private fun builder() = NextIsoBuilder(recipe(), freeSpace = { Long.MAX_VALUE })
 
+    @Test fun releaseInstallerInventoryBuildsVersionedIsoAndVerifiesTrailingZipBytes() = fixture { root, source ->
+        val zip = archive() + "zip trailing data".toByteArray()
+        val next = NextIsoRecipe.fromInstaller(entries(original), "v17.2", zip.size.toLong(), sha(zip), zip.inputStream(), {}, { false })
+        assertEquals(entries(mods), next.overlay)
+        val output = FileInputStream(source).use { NextIsoBuilder(next, { Long.MAX_VALUE }).build(it.channel, { zip.inputStream() }, root, {}, { false }) }
+        assertEquals("NCAA_NEXT_27_v17.2.iso", output.name)
+        assertThrows(IllegalArgumentException::class.java) {
+            NextIsoRecipe.fromInstaller(entries(original), "v17.2", zip.size.toLong(), sha(archive()), zip.inputStream(), {}, { false })
+        }
+    }
+    @Test fun releaseInventoryRejectsTraversalAndDuplicatePayloads() {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            zip.putNextEntry(ZipEntry("installer/mod/../SLUS_212.14")); zip.write("bad".toByteArray()); zip.closeEntry()
+        }
+        val bytes = out.toByteArray()
+        assertThrows(IllegalArgumentException::class.java) {
+            NextIsoRecipe.fromInstaller(entries(original), "v17.2", bytes.size.toLong(), sha(bytes), bytes.inputStream(), {}, { false })
+        }
+        val duplicate = ByteArrayOutputStream()
+        ZipOutputStream(duplicate).use { zip ->
+            for (root in listOf("first", "second")) {
+                zip.putNextEntry(ZipEntry("$root/mod/SLUS_212.14")); zip.write("mod".toByteArray()); zip.closeEntry()
+            }
+        }
+        val repeated = duplicate.toByteArray()
+        assertThrows(IllegalArgumentException::class.java) {
+            NextIsoRecipe.fromInstaller(entries(original), "v17.2", repeated.size.toLong(), sha(repeated), repeated.inputStream(), {}, { false })
+        }
+    }
+    @Test fun releaseInventoryOmitsDesktopHelperAndDeletedQklPlaceholders() {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            for ((path, contents) in mods + mapOf("install.bat" to "desktop helper".toByteArray(), "DATA/FE.QKL" to byteArrayOf())) {
+                zip.putNextEntry(ZipEntry("installer/mod/$path")); zip.write(contents); zip.closeEntry()
+            }
+        }
+        val bytes = out.toByteArray()
+        val recipe = NextIsoRecipe.fromInstaller(entries(original), "v17.2", bytes.size.toLong(), sha(bytes), bytes.inputStream(), {}, { false })
+        assertEquals(entries(mods), recipe.overlay)
+    }
+    @Test fun interruptedLatestBuildCleanupKeepsCompletedImages() = fixture { root, source ->
+        val zip = archive()
+        val recipe = NextIsoRecipe.fromInstaller(entries(original), "v17.2", zip.size.toLong(), sha(zip), zip.inputStream(), {}, { false })
+        val builder = NextIsoBuilder(recipe, { Long.MAX_VALUE })
+        assertThrows(ProcessDeath::class.java) { FileInputStream(source).use { builder.build(it.channel, { zip.inputStream() }, root,
+            { if (it.phase == "Creating patched ISO") throw ProcessDeath() }, { false }) } }
+        assertEquals(1, NextIsoBuilder.pending(root).size)
+        NextIsoBuilder.discardInterrupted(root)
+        assertTrue(NextIsoBuilder.pending(root).isEmpty())
+        assertEquals(listOf(source), root.walkTopDown().filter { it.extension == "iso" }.toList())
+    }
+
     @Test fun rebuildVerifiesFilesSystemAreaAndKeepsSource() = fixture { root, source ->
         val before = sha(source.readBytes())
         val output = FileInputStream(source).use { builder().build(it.channel, { archive().inputStream() }, root, {}, { false }) }
