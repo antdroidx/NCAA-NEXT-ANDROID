@@ -214,3 +214,107 @@ The follow-up documentation commit records these results without changing build
 inputs. PR #2 remains draft, unmerged, with no auto-merge. Physical-device
 launch/NEXT 27/Close Game/relaunch acceptance remains pending; the exact crash
 cause cannot be declared confirmed until that test or a crash trace is available.
+
+
+## Standalone NCAA NEXT Android — 2026-11-28
+
+Target checkout: `antdroidx/NCAA-NEXT-ANDROID`, imported HEAD
+`995dcb0e1ca988426a82f57bc187e657af37a596`, matching original Extended HEAD.
+Workspace initially contained only the original ISO; target cloned into `app/`.
+Original repository is read-only reference and receives no commits or workflows.
+
+Audit confirms the RC4 overlay, versionCode 128124, pinned upstream
+`f4904cb5e3b322178e3815683e221f3ab9354d2e`. Historical
+`baseline/known-good.json` is 0.1.9, not RC4 evidence. See ARCHITECTURE.md,
+ROADMAP.md and PHASE1_TEST_PLAN.md for architecture, import risks and gates.
+
+Untouched baseline run 46190660061 failed at restoring production signing
+secrets, before compilation. Target has no inherited release secrets. Added
+explicit development-signing mode on branch `codex/ncaa-next-phase1`; production
+signing behavior remains the default. RC4 rebuild run 46190901509 is pending.
+No standalone functional patch is applied until the baseline build passes.
+
+Local audit suite: 13 tests, 11 passed, 2 skipped for missing host C++ compiler.
+Source overlay replay passed against pinned upstream; lifecycle source verifier
+passed. Native texture/atlas/selective host verifiers cannot execute locally
+without c++/g++; CI is the execution environment for those checks.
+Added `scripts/prepare_source.py` to replay the workflow patch order locally,
+using UTF-8 Python subprocesses for Windows compatibility.
+
+Official v17.1 release RC4 APK downloaded as independent reference:
+SHA-256 `ef1f3b2377c55cf6df853203e3c8e1ce77a0c85d5fcd80e1ed9cbd2feb32aff2`.
+Metadata confirms `com.armsx2.ncaanext`, 128124, 0.2.5-RC4, SDK 26 minimum.
+No original ISO or BIOS is added to source/build assets. No physical device
+is connected. Emulator UI checks and full rebuild results will be recorded
+separately when available.
+
+### Baseline and Phase 1 build results
+
+RC4 baseline run 46190901509 passed. APK SHA-256:
+`e9458267f7fb24b94de403b68b81df928620777ae957f6c4c69db0d66bee9d67`.
+The Gradle/build audit step took 950 seconds with a cold compiler cache.
+Recorded all 14 native hashes and original overlay input hashes in
+`baseline/rc4.json`; the historical 0.1.9 manifest remains unchanged.
+
+Phase 1 adds `org.ncaanext.android`, NEXT branding, a dedicated Compose launcher,
+ISO pointer selection with SLUS-21214 probe and explicit v17.1 attestation,
+bounded/content-addressed BIOS imports, and shared/SD data-root adoption.
+The native engine source and JNI names remain unchanged. Settings, original
+library, drivers, controller mapping, touch UI, cards and state paths remain.
+Adoption requires consent before importing folder settings; saved graphics/OSD,
+frame-queue and affinity choices bypass upstream automatic default migrations.
+Missing native-accessible data roots no longer fall back to Android/data.
+Storage switches after engine init require restart. Inherited ARMSX2 updater
+is disabled for this package. The full frontend overlay replay passed; 9,043
+native source/input files match the RC4 tree.
+
+First launcher attempts exposed the upstream no-window-modal guard and the
+absence of a release-variant unit-test task. Replaced confirmations with existing
+controller-aware overlays, registered launcher buttons for controller navigation,
+and use `testGithubDebugUnitTest`. No guard was disabled.
+
+CI run 46194998139 at `e2dfb93c9a8626ff1575b4e4bef91441cb7a7f7f` passed.
+Build/audit step: 318 seconds using the hash-verified RC4 native artifact.
+APK SHA-256: `fab5752cd0c22abc71454d1159b2bb678787923bee5ac886479978a17af42771`.
+All 14 packaged native binaries match RC4 exactly; 201,627 DEX invokes passed
+the structural audit. Settings declarations and signing passed. Local Windows
+frontend build also passed; all 50 JVM tests passed, including 5 new tests for
+BIOS deduplication, bounded/rejected imports, existing-file protection and
+non-destructive storage probing.
+
+Emulator: disposable API 36 x86_64 Google Play image with ARM64 translation.
+Installed original official RC4 and standalone package side by side. Observed
+NEXT launcher, disabled Play without valid setup, ISO-picker cancellation,
+valid BIOS import using the user-provided ROM0, invalid BIOS rejection retaining
+the valid selection, invalid ISO rejection, Android all-files permission flow,
+folder adoption/cancellation and persistence after force-stop/relaunch.
+Custom-texture sentinel SHA-256 remained
+`0a9cd4cd09f4cc2a4f970148ba7f21508a006ad1c9b844593860ef9c0cb2a404`.
+App external-files directory contained logs only during incomplete setup; no
+second memcard/texture/state installation was created there.
+
+The BIOS ZIP was extracted only to ignored QA artifacts and the disposable
+emulator. BIOS and original ISO remain outside the repository and APK assets.
+No patched NEXT ISO was supplied. No gameplay, Close/Reset, save persistence,
+physical SD-card behavior, GPU-driver performance or physical-device test is
+claimed. Those acceptance cases remain pending in PHASE1_TEST_PLAN.md.
+Final theme/readability iteration and final artifact hashes are recorded in
+PHASE1_BUILD_RESULTS.md.
+
+### Final delivery and signing correction
+
+Update testing caught implicit debug-signer drift in internal candidates.
+Explicitly bound release signing to the cached development keystore via generated
+properties. Final run 46199109492 passed at commit 7db4edf; package
+`org.ncaanext.android`, 1 / 0.1.0-phase1. APK SHA-256:
+`74ef0e1d3a9dd2ae5c039b03f0e502c60ff72a7c2bae3d108fa11c99e2be47d4`.
+All 14 native libraries match RC4; 201,699 DEX invokes pass. Downloaded APK
+signature, ZIP alignment and native/DEX audits independently passed locally.
+The final APK installs and reinstalls as an update in the disposable emulator,
+preserving the selected shared data directory. Portrait/landscape UI inspection
+and scroll access passed with no recorded crash. See PHASE1_BUILD_RESULTS.md
+for full evidence and explicit device/gameplay limitations.
+
+The development signing cache is not durable production signing storage. A
+production release needs independent retained encrypted key material and backup.
+Original emulator production credentials were never read or copied.

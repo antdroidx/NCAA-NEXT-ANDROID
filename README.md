@@ -1,56 +1,82 @@
-# ARMSX2 Extended
+# NCAA NEXT Android
 
-An Android ARM64 build based on ARMSX2, with 128 MB EE RAM support for NCAA NEXT,
-Legacy/Current texture replacement methods, per-game settings and purple branding.
+A standalone NCAA NEXT launcher using the ARMSX2 Extended 0.2.5-RC4 engine.
+Application ID: `org.ncaanext.android`. It installs alongside ARMSX2 Extended.
+Phase 1 targets existing **NEXT 27 v17.1** installations on ARM64 Android 8+.
+Physical-device gameplay acceptance remains pending.
 
-## 0.2.5-RC4
+## Phase 1 setup
 
-RC4 follows the tested RC4-test6 candidate. See [release notes](RELEASE_NOTES_RC4.md)
-for changes and compatibility information. The new version code is 128124, above
-test6 (128123). The existing Extended package and production certificate allow
-updates over RC2/RC3 and RC4 tests without removing settings or saves.
+1. Install the development APK from the build artifact.
+2. Select an **already patched** NEXT 27 v17.1 ISO and confirm its version.
+   The app reads the existing file; it does not copy the ISO. Disc serial checks
+   identify NCAA Football 06, but cannot prove the patch version.
+3. Select a data folder in internal shared storage or on a supported SD card.
+   Grant Android file access when requested. To adopt an existing installation,
+   select its root containing `memcards`, `sstates`, `textures` and settings.
+   Review and accept the folder/settings adoption prompt. Files stay in place.
+4. Extract any BIOS ZIP first, then select your own PS2 BIOS image (for example ROM0).
+   The app validates a bounded, content-addressed copy
+   in private internal storage; it does not replace existing BIOS files.
+5. Press **Play NCAA NEXT**. Use **Emulator settings & controls** for the full
+   existing settings interface, GPU drivers, controller mapping, touch controls,
+   memory cards and save states. The full emulator library remains available.
 
-### Changes
+Changing the data root after engine initialization requires an app restart.
+Missing media or revoked access must be resolved before launch; the app does
+not silently switch an existing installation to Android/data. Folder adoption
+cannot read another app's private preferences or driver binaries. Portable
+settings can be restored from the folder; private GPU drivers need re-import.
+Do not run two emulator apps against the same saves at the same time.
 
-- Persistent texture filename index for faster repeat boots, with manual refresh.
-- Reduced texture-cache, upload-queue and pixel-conversion overhead.
-- ARM64 VIF copy efficiencies and corrected skip-range handling.
-- Selectable EE fast memory enabled by default with 128 MB mapping and fallback fixes.
-- Fewer redundant Vulkan upload transitions and identical fallback copies.
-- Bounded retry work for rejected Android audio-affinity requests.
-- NCAA 06 / NEXT (SLUS-21214) defaults: mipmapping Off, bilinear PS2, trilinear PS2,
-  retaining the existing VU clamp fix and per-game overrides.
-- GS Multi-Threading Off for fresh defaults/presets; saved choices are preserved.
+No original game ISO or PS2 BIOS is bundled. ISO creation, texture downloads,
+automatic updates and repair are later phases. The local original ISO supplied
+for development remains untouched.
 
-### Performance and known issues
+## Build
 
-Testers report working gameplay and faster repeat boots. Fast memory reduced
-reported EE load; no consistent FPS gain from the latest Vulkan changes was
-established. Device, driver, game and settings affect results. OpenGL code was
-unchanged by the latest Vulkan efficiencies.
+This is an ordered patch overlay on pinned upstream
+`SgtBilko76/ARMSX2-3D@f4904cb5e3b322178e3815683e221f3ab9354d2e`.
+The original emulator repository is not modified.
 
-The NCAA NEXT Press Start artwork can still appear too dark. If Fastmem causes
-problems in a game, turn it Off and restart the game.
+Run **Full ARMSX2 NCAA NEXT Native Build** with:
 
-## Build and validation
+- `standalone_frontend=true`
+- `enhancements=cpu-audio`, `experimental_fastmem=true` (RC4 defaults)
+- `development_signing=true` for a development APK; production requires signing secrets
+- `reuse_rc4_native=true` for frontend iteration using hash-verified RC4 binaries
+- `reuse_rc4_native=false` for a complete native build
 
-Run **Full ARMSX2 NCAA NEXT Native Build** with `enhancements=cpu-audio`.
-`experimental_fastmem` retains its historical input name and defaults to true,
-matching test6. Saved/per-game Fastmem Off choices remain respected. Set the
-workflow input false only for a separate diagnostic soft-memory build. Use `validate_only=true` for source
-and native checks without compiling an APK. Signing uses encrypted repository
-secrets; signing material is not included in the source or release downloads.
+The clean RC4 rebuild is recorded in [baseline/rc4.json](baseline/rc4.json).
+Frontend iteration verifies that all recorded overlay inputs are unchanged and
+that every packaged native library matches that baseline. The build cache and
+original Actions artifact supply the verified APK; if both expire, use a full
+native build and establish a new verified baseline before reusing its binaries.
+Development signing is separate from a production release. The development key
+is cached in Actions; production distribution needs a durable encrypted signing
+key and backup, since cache eviction must not determine release identity.
 
-Pinned upstream: SgtBilko76/ARMSX2-3D at
-`f4904cb5e3b322178e3815683e221f3ab9354d2e`. The workflow applies Extended changes
-to that source, including complete 128 MB recompiler LUT/snapshot/mirror spans.
+For local work, extract the pinned upstream ZIP, then run:
 
-Tests include production-body differential checks, ASan/UBSan, ARM64 compilation,
-VIXL instruction simulation, Android builds, signing, Settings bytecode and DEX
-audits. Host/simulator checks do not replace physical-device gameplay testing.
+```text
+python -X utf8 scripts/prepare_source.py PATH_TO_SOURCE --standalone
+python -X utf8 scripts/prepare_prebuilt_rc4.py VERIFIED_RC4_APK PATH_TO_SOURCE
+```
 
-Implementation notes: [core efficiencies](CORE_EFFICIENCY.md),
-[fast memory](FASTMEM_128.md), [Vulkan transfers](VULKAN_TRANSFERS.md),
-[NCAA filtering](NCAA_FILTERING_AND_SAMPLERS.md), [texture streaming](TEXTURE_STREAMING.md),
-and [versioning](VERSIONING.md). Earlier investigation records remain in
-[DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md).
+Build from `PATH_TO_SOURCE/platforms/android` with JDK 21 and Android SDK 37:
+
+```text
+./gradlew :app:assembleGithubRelease :app:testGithubDebugUnitTest -Parmsx2.applicationId=org.ncaanext.android -Parmsx2.appLabel="NCAA NEXT" -Parmsx2.versionCode=1 -Parmsx2.versionName=0.1.0-phase1
+```
+
+Omit the prebuilt preparation step for a full native build; that also needs the
+NDK, CMake, Rust Android target and shaderc dependencies from the workflow.
+See [architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md),
+[development log](DEVELOPMENT_LOG.md), [acceptance plan](PHASE1_TEST_PLAN.md)
+and [inherited RC4 engine notes](RELEASE_NOTES_RC4.md).
+
+The native engine retains 128 MB EE RAM, selectable fastmem, 64 MB folder cards,
+Auto/Legacy/Current texture methods, index and streaming changes, NCAA filtering
+defaults, CPU/audio/VIF improvements and the RC4 lifecycle fixes. Known inherited
+issue: NEXT Press Start artwork can appear too dark. The current workflow builds
+a 4 KB core; 16 KB device compatibility is not established.

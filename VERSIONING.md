@@ -1,4 +1,13 @@
-# Release numbering
+# Standalone NCAA NEXT Android versioning
+
+Package `org.ncaanext.android` starts at versionCode `1`, versionName
+`0.1.0-phase1`. It installs alongside Extended and has its own update order.
+Increase versionCode for every newly distributed standalone APK. The application
+version is independent of NEXT 27 game release v17.1. Development builds use the
+explicit development signer; production needs durable encrypted signing material.
+
+## Inherited ARMSX2 Extended engine reference
+
 
 Release candidate 0.2.5-RC4 uses Android versionCode 128124, following test6
 (128123) and published RC3 (128117). Package and production certificate remain

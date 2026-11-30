@@ -3,6 +3,18 @@ name: Full ARMSX2 NCAA NEXT Native Build
 on:
   workflow_dispatch:
     inputs:
+      standalone_frontend:
+        description: Build the independent NCAA NEXT launcher
+        type: boolean
+        default: true
+      reuse_rc4_native:
+        description: Reuse hash-verified RC4 native artifact for frontend iteration
+        type: boolean
+        default: true
+      development_signing:
+        description: Use a cached development key (not for public distribution)
+        type: boolean
+        default: false
       enhancements:
         description: 'Isolated test variant (baseline first)'
         type: choice
@@ -38,6 +50,9 @@ jobs:
 
       - name: Test native stop ownership
         run: python3 -m unittest discover -s tests -v
+
+      - name: Restore Gradle dependency cache
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
@@ -109,6 +124,7 @@ jobs:
           grep -n "NCAA NEXT CRASH DEBUGGER" platforms/android/app/src/main/java/com/armsx2/BootSplashActivity.kt
 
       - name: Restore production signing key from encrypted secrets
+        if: inputs.development_signing != true
         env:
           KEYSTORE_BASE64: ${{ secrets.NCAA_NEXT_RELEASE_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.NCAA_NEXT_RELEASE_STORE_PASSWORD }}
@@ -130,6 +146,31 @@ jobs:
               "keyAlias=ncaanext\n"
               f"keyPassword={os.environ['STORE_PASSWORD']}\n")
           PY
+
+      - name: Cache development signing key
+        if: inputs.development_signing == true
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: ncaa-next-development-signing-v1
+
+      - name: Create development signing key if absent
+        if: inputs.development_signing == true
+        run: |
+          mkdir -p "$HOME/.android"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=NCAA NEXT Development"
+          fi
+          # Bind release signing explicitly: newer Android tooling may use a
+          # different default debug-keystore directory than ~/.android.
+          python3 - <<'PYKEY'
+          from pathlib import Path
+          Path('src/platforms/android/armsx2_keystore.properties').write_text(
+              f"storeFile={Path.home()}/.android/debug.keystore\n"
+              "storePassword=android\n"
+              "keyAlias=androiddebugkey\n"
+              "keyPassword=android\n")
+          PYKEY
 
       - name: Configure compiler cache
         working-directory: src
@@ -306,7 +347,7 @@ jobs:
           python3 ../scripts/verify_vulkan_transfers.py
 
       - name: Fetch shaderc third-party deps
-        if: inputs.validate_only != true
+        if: inputs.validate_only != true && inputs.reuse_rc4_native != true
         working-directory: src/platforms/android
         run: python3 app/src/main/cpp/3rdparty/shaderc/utils/git-sync-deps
 
@@ -342,6 +383,32 @@ jobs:
           python3 ../scripts/verify_fastmem_128.py
           python3 ../scripts/verify_fastmem_emit.py
 
+      - name: Apply standalone NCAA NEXT frontend
+        if: inputs.standalone_frontend == true
+        working-directory: src
+        run: python3 ../scripts/patch_next_launcher.py
+
+      - name: Cache verified RC4 native APK
+        if: inputs.reuse_rc4_native == true && inputs.validate_only != true
+        uses: actions/cache@v4
+        with:
+          path: baseline-artifact
+          key: verified-rc4-apk-46190901509-v1
+
+      - name: Reuse verified RC4 native binaries
+        if: inputs.reuse_rc4_native == true && inputs.validate_only != true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test '${{ inputs.standalone_frontend }}' = true
+          test '${{ inputs.enhancements }}' = cpu-audio
+          test '${{ inputs.experimental_fastmem }}' = true
+          if ! find baseline-artifact -name '*.apk' -print -quit 2>/dev/null | grep -q .; then
+            gh run download 46190901509 --repo "$GITHUB_REPOSITORY" --dir baseline-artifact
+          fi
+          BASELINE_APK=$(find baseline-artifact -name '*.apk')
+          python3 scripts/prepare_prebuilt_rc4.py "$BASELINE_APK" src
+
       - name: Build production 4K release APK
         if: inputs.validate_only != true
         working-directory: src/platforms/android
@@ -357,6 +424,7 @@ jobs:
           mkdir -p "$CCACHE_DIR"
           ccache --zero-stats
           BUILD_START=$(date +%s)
+          DEVELOPMENT_SIGNING='${{ inputs.development_signing }}'
 
           # Android update ordering is independent of the public release label.
           VERSION_CODE=128124
@@ -367,11 +435,21 @@ jobs:
             *) exit 1 ;;
           esac
           printf 'commit=%s\nvariant=%s\nversionCode=%s\nversionName=%s\n' "$GITHUB_SHA" "$VARIANT" "$VERSION_CODE" "$VERSION_NAME" > "$PWD/../../../out/build-info.txt"
+          printf 'developmentSigning=%s\n' "$DEVELOPMENT_SIGNING" >> "$PWD/../../../out/build-info.txt"
           printf 'experimentalFastmem=%s\n' '${{ inputs.experimental_fastmem }}' >> "$PWD/../../../out/build-info.txt"
 
-          ./gradlew :app:assembleGithubRelease \
-            -Parmsx2.applicationId=com.armsx2.ncaanext \
-            '-Parmsx2.appLabel=ARMSX2 Extended' \
+          APPLICATION_ID=com.armsx2.ncaanext
+          APP_LABEL='ARMSX2 Extended'
+          if [ '${{ inputs.standalone_frontend }}' = true ]; then
+            APPLICATION_ID=org.ncaanext.android
+            APP_LABEL='NCAA NEXT'
+            VERSION_CODE=1
+            VERSION_NAME=0.1.0-phase1
+          fi
+          printf 'applicationId=%s\nversionCode=%s\nversionName=%s\nstandalone=%s\nreuseRc4Native=%s\n' "$APPLICATION_ID" "$VERSION_CODE" "$VERSION_NAME" '${{ inputs.standalone_frontend }}' '${{ inputs.reuse_rc4_native }}' >> "$PWD/../../../out/build-info.txt"
+          ./gradlew :app:assembleGithubRelease :app:testGithubDebugUnitTest \
+            -Parmsx2.applicationId="$APPLICATION_ID" \
+            -Parmsx2.appLabel="$APP_LABEL" \
             -Parmsx2.versionCode="$VERSION_CODE" \
             -Parmsx2.versionName="$VERSION_NAME" \
             -Parmsx2.hostPageSize=0x1000 \
@@ -380,17 +458,30 @@ jobs:
 
           BUILT_APK="$PWD/app/build/outputs/apk/github/release/app-github-release.apk"
           FINAL_APK="$PWD/../../../out/ARMSX2-NCAA-NEXT-ANDROID-${VARIANT}-4K-release.apk"
+          if [ '${{ inputs.standalone_frontend }}' = true ]; then
+            FINAL_APK="$PWD/../../../out/NCAA-NEXT-Android-0.1.0-phase1.apk"
+          fi
           test -f "$BUILT_APK"
           cp -f "$BUILT_APK" "$FINAL_APK"
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --verbose --print-certs "$FINAL_APK" | tee "$PWD/../../../out/apk-signature.txt"
-          grep -q 'd2630f9d724968df1fb562343e57c0bcfad905755621dc12ee2af23d31b07cb3' "$PWD/../../../out/apk-signature.txt"
+          if [ "$DEVELOPMENT_SIGNING" != true ]; then
+            grep -q 'd2630f9d724968df1fb562343e57c0bcfad905755621dc12ee2af23d31b07cb3' "$PWD/../../../out/apk-signature.txt"
+          fi
           python3 "$PWD/../../../scripts/audit_settings_bytecode.py" "$PWD/app/build"
-          python3 "$PWD/../../../scripts/verify_extended_apk.py" "$FINAL_APK" "$(dirname "$APKSIGNER")"
+          if [ '${{ inputs.standalone_frontend }}' = true ]; then
+            AUDIT_ARGS=()
+            if [ '${{ inputs.reuse_rc4_native }}' != true ]; then AUDIT_ARGS+=(--rebuilt-native); fi
+            python3 "$PWD/../../../scripts/verify_next_apk.py" "$FINAL_APK" "$(dirname "$APKSIGNER")" "${AUDIT_ARGS[@]}"
+          else
+            python3 "$PWD/../../../scripts/verify_extended_apk.py" "$FINAL_APK" "$(dirname "$APKSIGNER")"
+          fi
           echo "Build seconds: $(($(date +%s) - BUILD_START))" | tee "$PWD/../../../out/build-time.txt"
           ccache --show-stats --verbose | tee "$PWD/../../../out/ccache-stats.txt"
-          find app/.cxx -name CMakeCache.txt -exec grep -H 'CMAKE_.*_COMPILER_LAUNCHER' {} \; | tee "$PWD/../../../out/compiler-launchers.txt"
-          test -s "$PWD/../../../out/compiler-launchers.txt"
+          if [ '${{ inputs.reuse_rc4_native }}' != true ]; then
+            find app/.cxx -name CMakeCache.txt -exec grep -H 'CMAKE_.*_COMPILER_LAUNCHER' {} \; | tee "$PWD/../../../out/compiler-launchers.txt"
+            test -s "$PWD/../../../out/compiler-launchers.txt"
+          fi
           sha256sum "$FINAL_APK" > "$FINAL_APK.sha256"
 
       - name: Collect APK
@@ -407,5 +498,5 @@ jobs:
         with:
           name: ARMSX2-NCAA-NEXT-ANDROID-${{ github.event_name == 'push' && 'cpu-audio' || inputs.enhancements || 'none' }}-production-apk
           path: out/*
-          retention-days: 3
+          retention-days: 30
           if-no-files-found: error

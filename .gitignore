@@ -1,2 +1,14 @@
 __pycache__/
 *.pyc
+
+/src/
+/pinned/
+/upstream.zip
+/out/
+/artifacts/
+/local.properties
+*.iso
+*.ISO
+*.keystore
+*.jks
+*.p12
