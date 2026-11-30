@@ -578,3 +578,13 @@ tests passed (zero failures, two optional skips). Standalone JVM texture/ISO/rel
 suite: 57 tests with zero failures. Added regression coverage for ZIP/file no-backup
 replacement, interrupted commit rollback, completed-update cleanup after process
 death, explicit direct-boot emission, and preservation of unrelated settings.
+
+Online 0.3.4 build: run 46325839914 succeeded for commit
+97d95d095af1c68d6a6f732386e4667dc20143b1. CI completed 113 tests with zero
+failures and one optional skip; APK/DEX/native audits passed. Downloaded APK
+SHA-256: d10ea4f3ffce8d8f42d59e6311230e3dc2b90adac2a9758de98d07ab6a926f8d.
+VersionCode 8 and the retained development signing certificate match the expected
+update lineage. All native hashes still match RC4. The APK is saved under ignored
+out/direct-boot-online. Intermittent BIOS-browser behavior still needs physical
+user-device confirmation; settings-level regression checks passed.
+https://github.com/antdroidx/NCAA-NEXT-ANDROID/actions/runs/46325839914
