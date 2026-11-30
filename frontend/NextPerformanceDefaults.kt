@@ -8,17 +8,26 @@ import org.json.JSONObject
 object NextPerformanceDefaults {
     private const val MARKER = "_ncaaNextPerformanceDefaultsVersion"
     fun seed(existing: JSONObject?): JSONObject? {
-        if ((existing?.optInt(MARKER, 0) ?: 0) >= 1) return null
+        val version = existing?.optInt(MARKER, 0) ?: 0
+        if (version >= 2) return null
         return JSONObject(existing?.toString() ?: "{}").apply {
-            put("deinterlaceMode", 1) // None/Off; 0 is Automatic.
-            put("hwMipmap", false)
-            put("mipmapSw", false)
-            put("loadTextureReplacements", true)
-            put("loadTextureReplacementsAsync", true)
-            put("textureFiltering", 2) // PS2 bilinear.
-            put("triFilter", 1) // PS2 trilinear; -1 is Automatic.
-            put("mtvu", true)
-            put(MARKER, 1) // Travels with the profile backup; later edits and restores keep their choices.
+            if (version < 1) {
+                put("deinterlaceMode", 1) // None/Off; 0 is Automatic.
+                put("hwMipmap", false)
+                put("mipmapSw", false)
+                put("loadTextureReplacements", true)
+                put("loadTextureReplacementsAsync", true)
+                put("textureFiltering", 2) // PS2 bilinear.
+                put("triFilter", 1) // PS2 trilinear; -1 is Automatic.
+                put("mtvu", true)
+            }
+            put("textureReplacementMethod", 1) // Explicit Legacy, rather than Auto.
+            put("precacheTextureReplacements", false)
+            put("enableFastBoot", true)
+            put("enableGameFixes", true)
+            put("enablePatches", true)
+            if (!has("renderer")) put("renderer", "vulkan")
+            put(MARKER, 2) // Travels with the profile backup; later edits and restores keep their choices.
         }
     }
 

@@ -30,6 +30,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal fun nextColors() = darkColorScheme(
+        primary = Color(0xFF7FE3BE), onPrimary = Color(0xFF06251B),
+        primaryContainer = Color(0xFF224E40), onPrimaryContainer = Color(0xFFD0F8E7),
+        background = Color(0xFF09151B), onBackground = Color(0xFFEAF2F4),
+        surface = Color(0xFF13252E), onSurface = Color(0xFFEAF2F4),
+        onSurfaceVariant = Color(0xFFBDCED5), surfaceContainerHighest = Color(0xFF203640),
+    )
+
 @Composable
 fun NextHomeScreen(onOpenMenu: () -> Unit, onOpenGameSettings: (GameInfo) -> Unit) {
     var library by rememberSaveable { mutableStateOf(false) }
@@ -40,12 +48,19 @@ fun NextHomeScreen(onOpenMenu: () -> Unit, onOpenGameSettings: (GameInfo) -> Uni
             com.armsx2.ui.home.HomeScreen(onOpenMenu, onOpenGameSettings, Modifier.weight(1f))
         }
     } else {
-        NextLauncherScreen(onOpenMenu = onOpenMenu, onOpenLibrary = { library = true })
+        NextLauncherScreen(onOpenMenu = onOpenMenu, onOpenLibrary = { library = true },
+            onOpenNextSettings = {
+                val game = runCatching { NextInstallation.gameInfo() }.getOrElse {
+                    GameInfo(uri = Uri.EMPTY, title = "NCAA NEXT 27", serial = NextInstallation.SERIAL, extension = "ISO")
+                }
+                onOpenGameSettings(game)
+            })
     }
 }
 
 @Composable
-fun NextLauncherScreen(onOpenMenu: (() -> Unit)? = null, onOpenLibrary: (() -> Unit)? = null) {
+fun NextLauncherScreen(onOpenMenu: (() -> Unit)? = null, onOpenLibrary: (() -> Unit)? = null,
+                       onOpenNextSettings: (() -> Unit)? = null) {
     val activity = LocalContext.current as? android.app.Activity
     DisposableEffect(activity) {
         val controller = activity?.let { androidx.core.view.WindowInsetsControllerCompat(it.window, it.window.decorView) }
@@ -55,19 +70,13 @@ fun NextLauncherScreen(onOpenMenu: (() -> Unit)? = null, onOpenLibrary: (() -> U
     SideEffect {
         activity?.let { androidx.core.view.WindowInsetsControllerCompat(it.window, it.window.decorView).isAppearanceLightStatusBars = false }
     }
-    MaterialTheme(colorScheme = darkColorScheme(
-        primary = Color(0xFF7FE3BE), onPrimary = Color(0xFF06251B),
-        primaryContainer = Color(0xFF224E40), onPrimaryContainer = Color(0xFFD0F8E7),
-        background = Color(0xFF09151B), onBackground = Color(0xFFEAF2F4),
-        surface = Color(0xFF13252E), onSurface = Color(0xFFEAF2F4),
-        onSurfaceVariant = Color(0xFFBDCED5), surfaceContainerHighest = Color(0xFF203640),
-    )) {
-        NextLauncherContent(onOpenMenu, onOpenLibrary)
+    MaterialTheme(colorScheme = nextColors()) {
+        NextLauncherContent(onOpenMenu, onOpenLibrary, onOpenNextSettings)
     }
 }
 
 @Composable
-private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() -> Unit)?) {
+private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() -> Unit)?, onOpenNextSettings: (() -> Unit)?) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var version by remember { mutableIntStateOf(0) }
@@ -201,10 +210,11 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
                 NextButton(onClick = { Runtime.restartApp(context) }) { Text("Restart application") }
             }
             if (Runtime.setupComplete.value && !restartNeeded) {
-                NextButton(onClick = { onOpenMenu?.invoke() }, enabled = onOpenMenu != null && !busy) { Text("Emulator settings & controls") }
+                NextButton(onClick = { onOpenNextSettings?.invoke() }, enabled = onOpenNextSettings != null && !busy) { Text("NCAA NEXT Settings") }
+                NextButton(onClick = { onOpenMenu?.invoke() }, enabled = onOpenMenu != null && !busy) { Text("More emulator tools") }
                 NextButton(onClick = { onOpenLibrary?.invoke() }, enabled = onOpenLibrary != null && !busy) { Text("Open full emulator library") }
             } else if (ready && !restartNeeded) {
-                NextButton(onClick = { Runtime.finishSetup() }, enabled = !busy) { Text("Finish setup & open emulator settings") }
+                NextButton(onClick = { Runtime.finishSetup() }, enabled = !busy) { Text("Finish setup") }
             }
             Text("NCAA NEXT ${com.armsx2.BuildConfig.VERSION_NAME} • RC4 engine\nSettings, GPU drivers, controller mapping, touch controls, memory cards and save states remain available.",
                 style = MaterialTheme.typography.bodySmall)

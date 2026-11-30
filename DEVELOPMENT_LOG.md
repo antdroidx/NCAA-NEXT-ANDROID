@@ -655,3 +655,37 @@ VersionCode 10; retained development signing certificate matches the working
 0.3.5 baseline, and all native library hashes match RC4. Physical-device preset
 UI confirmation remains pending. The new settings menu awaits the user's list.
 https://github.com/antdroidx/NCAA-NEXT-ANDROID/actions/runs/46330813527
+
+
+## 2026-11-29 — focused wrapper settings (0.4.0)
+
+Implemented the supplied settings list with five routes: Performance, Graphics
+Settings, Controls, Hotkeys and On-Screen Options. Graphics includes custom Vulkan
+driver import, the requested display/filtering/blending options and Anti-Blur,
+Sync to Host Refresh and Dithering. Reused full upstream input/OSD tabs; shared
+hotkeys and device preferences retain upstream scope. Launcher opens the NEXT
+profile directly, including before ISO selection; full tools remain accessible.
+Compact controller-friendly choice dialogs keep the graphics list readable.
+Wide displays show a scrolling category sidebar.
+
+Preset migration v2 adds Legacy replacement, precache Off, Skip BIOS On, GameDB
+fixes On, compatibility patches On and a Vulkan default. Profiles migrated to v1
+retain later changes to the first preset and an explicitly selected graphics API.
+The accepted cold-start fix and RC4 native libraries are unchanged.
+
+Local debug and instrumentation APK compilation passed. 77 NEXT JVM tests:
+zero failures/errors, two optional fixture skips. Isolated API36 AVD package
+org.ncaanext.android.settingsqa passed the opt-in defaults/persistence fixture.
+ADB UI-tree and screenshot checks covered portrait root, both Performance
+controls, compact graphics chooser, all graphics groups, full Controls groups,
+Hotkeys, On-Screen Options and wide landscape navigation. Changing NEXT texture
+filtering to Nearest persisted across reopening while global filtering stayed
+PS2. Driver download/import controls were present; actual custom-driver execution
+requires a supported physical GPU. No BIOS/game boot was attempted for UI QA.
+
+A hardware Back press initially traversed two routes: native key-down handling
+and Android predictive Back completion both navigated. Stack traces identified
+both callers. NEXT settings now delegate KEYCODE_BACK to Compose while gamepad B
+keeps native handling. Rechecked controller manager -> Controls -> category root
+with one Back press per step. No crash-buffer entries during the final review.
+Online APK build and audit results follow below when available.

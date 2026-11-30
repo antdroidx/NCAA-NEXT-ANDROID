@@ -440,8 +440,8 @@ jobs:
           if [ '${{ inputs.standalone_frontend }}' = true ]; then
             APPLICATION_ID=org.ncaanext.android
             APP_LABEL='NCAA NEXT'
-            VERSION_CODE=10
-            VERSION_NAME=0.3.6-phase3
+            VERSION_CODE=11
+            VERSION_NAME=0.4.0-settings
           fi
           printf 'applicationId=%s\nversionCode=%s\nversionName=%s\nstandalone=%s\nreuseRc4Native=%s\n' "$APPLICATION_ID" "$VERSION_CODE" "$VERSION_NAME" '${{ inputs.standalone_frontend }}' '${{ inputs.reuse_rc4_native }}' >> "$PWD/../../../out/build-info.txt"
           ./gradlew :app:assembleGithubRelease :app:testGithubDebugUnitTest \
@@ -461,7 +461,7 @@ jobs:
           BUILT_APK="$PWD/app/build/outputs/apk/github/release/app-github-release.apk"
           FINAL_APK="$PWD/../../../out/ARMSX2-NCAA-NEXT-ANDROID-${VARIANT}-4K-release.apk"
           if [ '${{ inputs.standalone_frontend }}' = true ]; then
-            FINAL_APK="$PWD/../../../out/NCAA-NEXT-Android-0.3.6-phase3.apk"
+            FINAL_APK="$PWD/../../../out/NCAA-NEXT-Android-0.4.0-settings.apk"
           fi
           test -f "$BUILT_APK"
           cp -f "$BUILT_APK" "$FINAL_APK"

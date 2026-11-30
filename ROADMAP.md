@@ -61,4 +61,8 @@
 - [x] User confirmed 0.3.5 resolves cold-start BIOS fallback; keep it as the working baseline.
 - [x] NEXT default preset: None deinterlacing, mipmapping Off, texture replacement On,
   async texture loading On, PS2 bilinear/trilinear, MTVU On; later choices remain editable.
-- [ ] Define the simpler performance-focused settings menu after the user supplies the list.
+- [x] Implement the supplied five-category wrapper settings menu, GPU driver import,
+  advanced graphics grouping and responsive category navigation.
+- [x] Add Legacy replacement, precache Off, Skip BIOS/GameDB/patches On and Vulkan
+  defaults with a versioned migration that retains earlier customized choices.
+- [ ] Physical-device settings, custom GPU driver and gameplay acceptance.

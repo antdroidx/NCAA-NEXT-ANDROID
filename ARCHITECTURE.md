@@ -123,6 +123,18 @@ package/signature, version and installation destinations independently.
    when possible or building a bounded Git tree inventory. Measured profiles and
    unattended installation remain future work; manual overrides stay authoritative.
 
+## Focused NEXT settings
+
+`NextSettingsScreen` routes through the existing per-game SettingsViewModel and
+InGameOverlay save path. Performance and Graphics expose the requested fields;
+Controls, Hotkeys and On-Screen reuse upstream tabs. Controller device management
+returns to NEXT Controls. Shared hotkeys/device preferences retain their original
+scope. Platform Back owns NEXT settings key-back events, while gamepad B keeps
+the native frontend path, avoiding Android predictive-Back double navigation.
+`NextPerformanceDefaults` migrates raw profile JSON to version 2 once, preserving
+the first preset's later edits and explicit graphics API choices. The native core
+and the accepted cold-start disc-reader guard remain unchanged.
+
 ## Verification limits
 
 CI compilation, host tests, APK metadata/signature/DEX audits and emulator UI

@@ -18,6 +18,12 @@ class NextPerformanceDefaultsTest {
         assertEquals("2", native["EmuCore/GS/filter"])
         assertEquals("1", native["EmuCore/GS/TriFilter"])
         assertEquals("true", native["EmuCore/Speedhacks/vuThread"])
+        assertEquals("1", native["EmuCore/GS/TextureReplacementMethod"])
+        assertEquals("false", native["EmuCore/GS/PrecacheTextureReplacements"])
+        assertEquals("true", native["EmuCore/EnableFastBoot"])
+        assertEquals("true", native["EmuCore/EnableGameFixes"])
+        assertEquals("true", native["EmuCore/EnablePatches"])
+        assertEquals("vulkan", settings.renderer)
     }
 
     @Test fun existingProfileGetsDefaultsWithoutChangingOtherFieldsOrOriginalObject() {
@@ -41,6 +47,19 @@ class NextPerformanceDefaultsTest {
         assertNotNull(NextPerformanceDefaults.seed(null))
     }
 
+    @Test fun versionTwoAddsNewDefaultsWithoutResettingEarlierCustomChoices() {
+        val previous = JSONObject().put("_ncaaNextPerformanceDefaultsVersion", 1)
+            .put("mtvu", false).put("textureFiltering", 0).put("renderer", "opengl")
+            .put("precacheTextureReplacements", true).put("enablePatches", false)
+        val migrated = NextPerformanceDefaults.seed(previous)!!
+        assertFalse(migrated.getBoolean("mtvu")); assertEquals(0, migrated.getInt("textureFiltering"))
+        assertEquals("opengl", migrated.getString("renderer"))
+        assertFalse(migrated.getBoolean("precacheTextureReplacements"))
+        assertTrue(migrated.getBoolean("enablePatches"))
+        assertEquals(1, migrated.getInt("textureReplacementMethod"))
+        assertNull(NextPerformanceDefaults.seed(migrated))
+    }
+
     @Test fun unrelatedSettingsAndOtherGamesAreNotChanged() {
         NextPerformanceDefaults.ensure(null)
         NextPerformanceDefaults.ensure("SLUS-00000") // Must return without accessing Android preferences.
@@ -48,8 +67,9 @@ class NextPerformanceDefaultsTest {
         val updated = Settings.merge(base, NextPerformanceDefaults.seed(null)!!)
         val changed = Settings.diff(base, updated).keys().asSequence().toSet()
         assertTrue(setOf("deinterlaceMode", "hwMipmap", "mipmapSw", "loadTextureReplacements",
-            "loadTextureReplacementsAsync", "textureFiltering", "triFilter", "mtvu").containsAll(changed))
+            "loadTextureReplacementsAsync", "textureFiltering", "triFilter", "mtvu", "renderer", "textureReplacementMethod",
+            "precacheTextureReplacements", "enableFastBoot", "enableGameFixes", "enablePatches").containsAll(changed))
         assertEquals("my-save.ps2", updated.memoryCardSlot1Filename)
-        assertFalse(updated.enableFastBoot)
+        assertTrue(updated.enableFastBoot)
     }
 }

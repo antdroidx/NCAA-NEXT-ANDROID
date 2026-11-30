@@ -5,13 +5,22 @@ Application ID: `org.ncaanext.android`. It installs alongside ARMSX2 Extended.
 Supports NEXT 27 installations on ARM64 Android 8+.
 Physical-device gameplay acceptance remains pending.
 
-Version 0.3.6 applies a one-time default preset to new and existing NCAA NEXT
-profiles: deinterlacing None, mipmapping Off (hardware and software), texture
-replacement On, asynchronous texture loading On, bilinear PS2, trilinear PS2,
-and MTVU On. Other settings remain unchanged. Users can change these afterward;
-profile backups retain those choices. Clearing the game's overrides restores the
-preset on the next settings load. The simpler wrapper settings menu is pending
-the user's feature list.
+Version 0.4.0 adds **NCAA NEXT Settings** to the wrapper: Performance, Graphics
+Settings, Controls, Hotkeys and On-Screen Options. Performance exposes EE Cycle
+Rate and EE Cycle Skip. Graphics groups the requested GPU/driver, resolution,
+filtering, display, blending and advanced options in one screen, including custom
+Vulkan driver import. All existing Controls, Hotkeys and On-Screen options remain
+available. Wide screens show category navigation alongside the settings.
+**More emulator tools** retains the full emulator drawer and library.
+
+The NEXT profile defaults are None deinterlacing, hardware/software mipmapping Off,
+texture replacement On using Legacy, async On, precache Off, PS2 bilinear/trilinear,
+MTVU On, Skip BIOS On, GameDB fixes On and compatibility patches On. Vulkan is the
+default unless the profile already explicitly selected another API. A versioned,
+one-time migration adds the new defaults to existing profiles without resetting
+previously migrated choices. Settings remain editable; profile backups retain the
+migration marker and choices. Clearing overrides restores the starting defaults.
+PLAY NCAA NEXT also retains its direct-boot policy.
 
 Version 0.3.5 prevents background metadata/achievement probes from opening or
 closing the shared ISO reader while a VM is starting, running, paused, or stopping.
