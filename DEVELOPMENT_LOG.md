@@ -624,3 +624,24 @@ SHA-256: 3f488cc698dca2ebc45cc0d629228d2b5bec69cd3702d413347193d7e89bc083.
 VersionCode 9; retained development signer matches prior builds; all native
 libraries match RC4. Physical first-launch confirmation remains pending.
 https://github.com/antdroidx/NCAA-NEXT-ANDROID/actions/runs/46328802332
+
+## NEXT performance defaults (0.3.6)
+
+User confirmed the 0.3.5 cold-start fix works; retain that source/native/signing
+lineage as the working baseline. The next UI phase is a simpler wrapper settings
+menu focused on performance and user experience, with its contents pending the
+user's list. No new settings menu layout is introduced in this change.
+
+Added a one-time preset for new and existing SLUS-21214 profiles: deinterlacing
+None/Off (enum 1, not Auto=0), hardware/software mipmapping false, replacement
+textures true, async texture loading true, bilinear PS2 (2), trilinear PS2 (1),
+and MTVU true. Other fields and other games remain unchanged. The defaults are
+stored as editable per-game overrides, not re-forced on every launch. A private
+version marker travels with the profile backup and survives normal override saves;
+restores therefore retain later user choices. Clearing game overrides reseeds the
+preset. ConfigStore applies it before resolving the NEXT game settings.
+
+Local Android compilation and 76 NEXT tests passed: zero failures, two optional
+skips. Tests check the actual emitted native keys and values, preservation of
+unrelated settings, one-time application, restored custom profiles, reset behavior,
+and exclusion of other games. Standalone version: 0.3.6-phase3 / code 10.

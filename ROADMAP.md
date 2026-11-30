@@ -55,3 +55,10 @@
 - [ ] Installation verification and repair with explicit replacement permission.
 - [ ] Save/card/settings backup and restore, integrity checks and recovery UI.
 - [ ] Device matrix, upstream compatibility checks and reproducible release signing.
+
+## Wrapper settings experience
+
+- [x] User confirmed 0.3.5 resolves cold-start BIOS fallback; keep it as the working baseline.
+- [x] NEXT default preset: None deinterlacing, mipmapping Off, texture replacement On,
+  async texture loading On, PS2 bilinear/trilinear, MTVU On; later choices remain editable.
+- [ ] Define the simpler performance-focused settings menu after the user supplies the list.

@@ -16,11 +16,11 @@ def once(text, old, new):
 def patch():
     target = ROOT / 'java/com/armsx2/next'
     target.mkdir(parents=True, exist_ok=True)
-    for name in ('NextInstallation.kt', 'NextLauncherScreen.kt', 'NextBiosStore.kt', 'NextTextureManifest.kt', 'NextTextureInstaller.kt', 'NextTextureInstallService.kt', 'NextTextureSection.kt', 'NextIso9660.kt', 'NextUdfBridge.kt', 'NextIsoBuilder.kt', 'NextIsoTasks.kt', 'NextIsoSection.kt', 'NextSetupWizard.kt', 'NextUpdatesSection.kt', 'NextGameRelease.kt', 'NextReleaseTextures.kt', 'NextBootPolicy.kt', 'NextDiscAccess.kt'):
+    for name in ('NextInstallation.kt', 'NextLauncherScreen.kt', 'NextBiosStore.kt', 'NextTextureManifest.kt', 'NextTextureInstaller.kt', 'NextTextureInstallService.kt', 'NextTextureSection.kt', 'NextIso9660.kt', 'NextUdfBridge.kt', 'NextIsoBuilder.kt', 'NextIsoTasks.kt', 'NextIsoSection.kt', 'NextSetupWizard.kt', 'NextUpdatesSection.kt', 'NextGameRelease.kt', 'NextReleaseTextures.kt', 'NextBootPolicy.kt', 'NextDiscAccess.kt', 'NextPerformanceDefaults.kt'):
         shutil.copyfile(OVERLAY / 'frontend' / name, target / name)
     tests = Path('platforms/android/app/src/test/java/com/armsx2/next')
     tests.mkdir(parents=True, exist_ok=True)
-    for name in ('NextInstallationTest.kt', 'NextTextureInstallerTest.kt', 'NextIsoBuilderTest.kt', 'NextGameReleaseTest.kt', 'NextReleaseTexturesTest.kt', 'NextBootPolicyTest.kt', 'NextDiscAccessTest.kt'):
+    for name in ('NextInstallationTest.kt', 'NextTextureInstallerTest.kt', 'NextIsoBuilderTest.kt', 'NextGameReleaseTest.kt', 'NextReleaseTexturesTest.kt', 'NextBootPolicyTest.kt', 'NextDiscAccessTest.kt', 'NextPerformanceDefaultsTest.kt'):
         shutil.copyfile(OVERLAY / 'frontend' / name, tests / name)
     resources = Path('platforms/android/app/src/test/resources')
     resources.mkdir(parents=True, exist_ok=True)
@@ -135,6 +135,12 @@ def patch():
             putBoolean(KEY_OSD_SCALE_MIGRATED, true)
             putBoolean(KEY_QUEST_HW_DOWNLOAD_MIGRATED, true)
         }''')
+    s = once(s, '''        val global = loadGlobal()
+        if (serial == null) return global
+        val overrides = loadOverrides(serial) ?: return global''', '''        val global = loadGlobal()
+        if (serial == null) return global
+        com.armsx2.next.NextPerformanceDefaults.ensure(serial)
+        val overrides = loadOverrides(serial) ?: return global''')
     p.write_text(s)
     p = ROOT / 'java/kr/co/iefriends/pcsx2/NativeApp.java'
     s = p.read_text()

@@ -5,6 +5,14 @@ Application ID: `org.ncaanext.android`. It installs alongside ARMSX2 Extended.
 Supports NEXT 27 installations on ARM64 Android 8+.
 Physical-device gameplay acceptance remains pending.
 
+Version 0.3.6 applies a one-time default preset to new and existing NCAA NEXT
+profiles: deinterlacing None, mipmapping Off (hardware and software), texture
+replacement On, asynchronous texture loading On, bilinear PS2, trilinear PS2,
+and MTVU On. Other settings remain unchanged. Users can change these afterward;
+profile backups retain those choices. Clearing the game's overrides restores the
+preset on the next settings load. The simpler wrapper settings menu is pending
+the user's feature list.
+
 Version 0.3.5 prevents background metadata/achievement probes from opening or
 closing the shared ISO reader while a VM is starting, running, paused, or stopping.
 An already-running probe finishes before launch can claim the reader. This fixes
