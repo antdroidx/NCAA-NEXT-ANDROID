@@ -16,15 +16,19 @@ def once(text, old, new):
 def patch():
     target = ROOT / 'java/com/armsx2/next'
     target.mkdir(parents=True, exist_ok=True)
-    for name in ('NextInstallation.kt', 'NextLauncherScreen.kt', 'NextBiosStore.kt', 'NextTextureManifest.kt', 'NextTextureInstaller.kt', 'NextTextureInstallService.kt', 'NextTextureSection.kt'):
+    for name in ('NextInstallation.kt', 'NextLauncherScreen.kt', 'NextBiosStore.kt', 'NextTextureManifest.kt', 'NextTextureInstaller.kt', 'NextTextureInstallService.kt', 'NextTextureSection.kt', 'NextIso9660.kt', 'NextIsoBuilder.kt', 'NextIsoTasks.kt', 'NextIsoSection.kt', 'NextSetupWizard.kt', 'NextUpdatesSection.kt'):
         shutil.copyfile(OVERLAY / 'frontend' / name, target / name)
     tests = Path('platforms/android/app/src/test/java/com/armsx2/next')
     tests.mkdir(parents=True, exist_ok=True)
-    for name in ('NextInstallationTest.kt', 'NextTextureInstallerTest.kt'):
+    for name in ('NextInstallationTest.kt', 'NextTextureInstallerTest.kt', 'NextIsoBuilderTest.kt'):
         shutil.copyfile(OVERLAY / 'frontend' / name, tests / name)
+    resources = Path('platforms/android/app/src/test/resources')
+    resources.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(OVERLAY / 'frontend/assets/next-iso-v17.1.tsv', resources / 'next-iso-v17.1.tsv')
     device_tests = Path('platforms/android/app/src/androidTest/java/com/armsx2/next')
     device_tests.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(OVERLAY / 'frontend/NextTextureDeviceTest.kt', device_tests / 'NextTextureDeviceTest.kt')
+    shutil.copyfile(OVERLAY / 'frontend/NextIsoDeviceTest.kt', device_tests / 'NextIsoDeviceTest.kt')
     inherited_test = Path('platforms/android/app/src/androidTest/java/com/armsx2/ExampleInstrumentedTest.kt')
     inherited_source = once(inherited_test.read_text(), 'val defaults = Settings()', 'val defaults = Settings.fromJson(JSONObject())')
     inherited_source = once(inherited_source, '            val changed = changedValue(serialized.get(key))', '''            // PINE belongs to the process, not a per-game override.

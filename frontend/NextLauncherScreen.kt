@@ -122,6 +122,13 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
     val biosName = Runtime.bios.value?.let { "Selected (${java.io.File(it).name.take(18)}...)" }
     val restartNeeded = Runtime.nativeReady.value && Runtime.currentInitDataRoot() != dataPath
     val ready = remember(version, Runtime.systemDir.value, Runtime.bios.value, textureTask.busy) { NextInstallation.ready(context) }
+    fun selectDataFolder() {
+        try {
+            if (Build.VERSION.SDK_INT >= 30 && !NextInstallation.hasStoragePermission()) permissionLauncher.launch(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}")))
+            else if (Build.VERSION.SDK_INT < 30 && androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) legacyPermission.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            else folderPicker.launch(null)
+        } catch (e: Exception) { error = "Cannot open storage settings: ${e.message}" }
+    }
 
     Surface(color = Color(0xFF09151B), contentColor = Color(0xFFEAF2F4)) {
         Column(
@@ -135,18 +142,10 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
             NextButton(onClick = { showSetupGuide = !showSetupGuide }) {
                 Text(if (showSetupGuide) "Hide setup guide" else "Setup guide")
             }
-            if (showSetupGuide) Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("GET READY TO PLAY", style = MaterialTheme.typography.labelLarge)
-                    Text("1. Data folder: ${dataPath ?: "Choose shared storage or an SD card below. Import an existing installation to use its files in place."}")
-                    Text("2. Patched game: ${isoName ?: "Select your already patched NEXT 27 v17.1 ISO in GAME DAY."}")
-                    Text("3. BIOS: ${biosName ?: "Select your own PS2 BIOS in YOUR INSTALLATION."}")
-                    Text("4. Textures: optional for launching. Check your existing folder or install official textures below.")
-                    Text(if (ready) "Required files are accessible. You can play or open the full emulator settings."
-                        else "Complete the required selections below. Existing game images and installation folders are used in place.")
-                    Text("Emulator performance and controller settings remain fully adjustable.", style = MaterialTheme.typography.bodySmall)
-                }
-            }
+            if (showSetupGuide) NextSetupWizard(dataPath, isoName, biosName, ready, busy || restartNeeded,
+                onFolder = ::selectDataFolder, onIso = { isoPicker.launch(arrayOf("*/*")) }, onBios = { biosPicker.launch(arrayOf("*/*")) },
+                onCreated = { version++ }, onClose = { showSetupGuide = false })
+            if (!showSetupGuide) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("GAME DAY", style = MaterialTheme.typography.labelLarge)
@@ -154,7 +153,7 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
                     NextButton(onClick = { isoPicker.launch(arrayOf("*/*")) }, enabled = !busy) {
                         Text(if (isoName == null) "Select patched ISO" else "Change patched ISO")
                     }
-                    Text("The original game ISO cannot be patched in this version. Game images stay in their current location.",
+                    Text("Use Setup guide to create a patched image from an original game. Existing game images stay in their current location.",
                         style = MaterialTheme.typography.bodySmall)
                     NextButton(
                         onClick = {
@@ -192,6 +191,8 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
                 }
             }
             NextTextureSection(dataPath = dataPath, blocked = localBusy || restartNeeded)
+            NextUpdatesSection(blocked = busy)
+            }
             if (localBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (!ready && !busy) Text("Select a readable patched ISO, BIOS and writable data folder to continue.")
             if (restartNeeded) {
