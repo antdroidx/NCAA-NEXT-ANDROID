@@ -28,7 +28,7 @@ fun NextUpdatesSection(blocked: Boolean) {
     if (expanded) Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("INDEPENDENT UPDATES", style = MaterialTheme.typography.labelLarge)
         Text("App: ${com.armsx2.BuildConfig.VERSION_NAME}\nGame installer: latest release by default; older versions selectable\nTextures: v17.1 · ${NextTextureManifest.REVISION.take(8)}\nEngine: ARMSX2 Extended RC4")
-        Text("Check availability separately. Updates require your choice; checking does not change your game, textures or emulator settings.")
+        Text("Updates never install silently. When you finish setup, an ISO created here is checked against the latest stable release before the first launch; if a newer release exists, you can review it here first.")
         NextButton(onClick = {
             checking = true
             scope.launch {

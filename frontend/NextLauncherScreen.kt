@@ -139,47 +139,69 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
         } catch (e: Exception) { error = "Cannot open storage settings: ${e.message}" }
     }
 
+    fun launchSelectedGame() {
+        task {
+            val accessible = withContext(Dispatchers.IO) { NextInstallation.ready(context) }
+            check(accessible) { "The ISO, BIOS or data folder is unavailable. Re-select it or restore file access." }
+            val info = NextInstallation.gameInfo()
+            withContext(Dispatchers.IO) { NextInstallation.validateSelectedIsoForBoot(context, info.uri) }
+            // A created ISO records its release. Check GitHub before the first boot so a
+            // completed install goes straight into the game when it is current, while a
+            // newer release leaves the user in the setup screen to choose an update.
+            // Only compare releases for an ISO created by this installer. Imported
+            // community images must not inherit a stale release choice from an older build.
+            val selectedPath = runCatching { NextInstallation.nativeLaunchPath(info.uri.toString()) }.getOrNull()
+            val createdPath = Runtime.prefs.getString(NextIsoTasks.LAST_OUTPUT, null)
+            val isCreatedIso = selectedPath != null && createdPath != null &&
+                runCatching { java.io.File(selectedPath).canonicalFile == java.io.File(createdPath).canonicalFile }.getOrDefault(false)
+            val selectedRelease = if (isCreatedIso) Runtime.prefs.getString(NextIsoTasks.RELEASE, null)
+                ?.let { runCatching { NextGameRelease.read(it) }.getOrNull() } else null
+            if (selectedRelease != null) {
+                val latest = try { withContext(Dispatchers.IO) { NextGameRelease.latest() } } catch (_: Throwable) { null }
+                if (latest != null && latest.tag != selectedRelease.tag) {
+                    error = "NEXT ${latest.tag} is available. Open Setup & files to review it, or play the current ${selectedRelease.tag} install."
+                    showSetupGuide = true
+                    return@task
+                }
+            }
+            if (!Runtime.setupComplete.value) Runtime.finishSetup()
+            Runtime.launchGame(info.uri.toString(), info)
+        }
+    }
+
     Surface(color = Color(0xFF09151B), contentColor = Color(0xFFEAF2F4)) {
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text("NCAA NEXT 27", fontSize = 34.sp, fontWeight = FontWeight.Black, color = Color(0xFF7FE3BE))
-            Text("Play your existing NEXT 27 installation with the ARMSX2 Extended engine.")
-            NextButton(onClick = { showSetupGuide = !showSetupGuide }) {
-                Text(if (showSetupGuide) "Hide setup guide" else "Setup guide")
+            Text(if (ready && !restartNeeded) "Your installation is ready." else "Finish the few setup items below to start playing.")
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = if (ready && !restartNeeded) Color(0xFF163D32) else Color(0xFF302C20))) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(if (ready && !restartNeeded) "READY TO PLAY" else "SETUP STATUS", style = MaterialTheme.typography.labelLarge,
+                        color = if (ready && !restartNeeded) Color(0xFFBFF5D9) else Color(0xFFFFE2A6))
+                    NextStatusRow("Patched ISO", isoName ?: "Not selected", isoName != null)
+                    NextStatusRow("PS2 BIOS", biosName ?: "Not selected", biosName != null)
+                    NextStatusRow("Data folder", dataPath ?: "Not selected", dataPath != null && !restartNeeded)
+                    if (ready && !restartNeeded) NextButton(onClick = ::launchSelectedGame, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                        Text("PLAY NCAA NEXT")
+                    }
+                }
+            }
+            NextButton(onClick = { showSetupGuide = !showSetupGuide }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (showSetupGuide) "Hide setup & tools" else "Setup & tools")
             }
             if (showSetupGuide) NextSetupWizard(dataPath, isoName, biosName, ready, busy || restartNeeded,
                 onFolder = ::selectDataFolder, onIso = { isoPicker.launch(arrayOf("*/*")) }, onBios = { biosPicker.launch(arrayOf("*/*")) },
-                onCreated = { version++ }, onClose = { showSetupGuide = false })
-            if (!showSetupGuide) {
-            Card(Modifier.fillMaxWidth()) {
+                onCreated = { version++ }, onFinished = ::launchSelectedGame, onClose = { showSetupGuide = false })
+            if (showSetupGuide) {
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("GAME DAY", style = MaterialTheme.typography.labelLarge)
-                    Text(isoName ?: "Choose an already patched NCAA NEXT ISO")
+                    Text("FILES & MAINTENANCE", style = MaterialTheme.typography.labelLarge)
+                    Text("Change the ISO, data folder or BIOS. Existing saves and custom files stay in place.")
                     NextButton(onClick = { isoPicker.launch(arrayOf("*/*")) }, enabled = !busy) {
                         Text(if (isoName == null) "Select patched ISO" else "Change patched ISO")
                     }
-                    Text("Use Setup guide to create a patched image from an original game. Existing game images stay in their current location.",
-                        style = MaterialTheme.typography.bodySmall)
-                    NextButton(
-                        onClick = {
-                            task {
-                                val accessible = withContext(Dispatchers.IO) { NextInstallation.ready(context) }
-                                check(accessible) { "The ISO, BIOS or data folder is unavailable. Re-select it or restore file access." }
-                                val info = NextInstallation.gameInfo()
-                                withContext(Dispatchers.IO) { NextInstallation.validateSelectedIsoForBoot(context, info.uri) }
-                                if (!Runtime.setupComplete.value) Runtime.finishSetup()
-                                Runtime.launchGame(info.uri.toString(), info)
-                            }
-                        }, enabled = ready && !busy && !restartNeeded, modifier = Modifier.fillMaxWidth(),
-                    ) { Text("PLAY NCAA NEXT") }
-                }
-            }
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("YOUR INSTALLATION", style = MaterialTheme.typography.labelLarge)
-                    Text("Data folder: ${dataPath ?: "Not selected"}")
                     NextButton(onClick = {
                         try {
                             if (Build.VERSION.SDK_INT >= 30 && !NextInstallation.hasStoragePermission()) {
@@ -191,11 +213,7 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
                             } else folderPicker.launch(null)
                         } catch (e: Exception) { error = "Cannot open storage settings: ${e.message}" }
                     }, enabled = !busy) { Text("Select data folder / import installation") }
-                    Text("Use internal shared storage or a supported SD card. Select the folder containing memcards, sstates and textures. Files are used in place.",
-                        style = MaterialTheme.typography.bodySmall)
-                    Text("BIOS: ${biosName ?: "Not selected"}")
                     NextButton(onClick = { biosPicker.launch(arrayOf("*/*")) }, enabled = !busy) { Text("Select PS2 BIOS") }
-                    Text("Supply your own BIOS. A small validated copy is kept by the app for reliable loading.", style = MaterialTheme.typography.bodySmall)
                 }
             }
             NextTextureSection(dataPath = dataPath, blocked = localBusy || restartNeeded)
@@ -208,11 +226,13 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
                 NextButton(onClick = { Runtime.restartApp(context) }) { Text("Restart application") }
             }
             if (Runtime.setupComplete.value && !restartNeeded) {
-                NextButton(onClick = { onOpenNextSettings?.invoke() }, enabled = onOpenNextSettings != null && !busy) { Text("NCAA NEXT Settings") }
-                NextButton(onClick = { onOpenMenu?.invoke() }, enabled = onOpenMenu != null && !busy) { Text("More emulator tools") }
-                NextButton(onClick = { onOpenLibrary?.invoke() }, enabled = onOpenLibrary != null && !busy) { Text("Open full emulator library") }
+                if (!showSetupGuide) {
+                    NextButton(onClick = { onOpenNextSettings?.invoke() }, enabled = onOpenNextSettings != null && !busy) { Text("Settings") }
+                    NextButton(onClick = { onOpenMenu?.invoke() }, enabled = onOpenMenu != null && !busy) { Text("Emulator tools") }
+                    NextButton(onClick = { onOpenLibrary?.invoke() }, enabled = onOpenLibrary != null && !busy) { Text("Full game library") }
+                }
             } else if (ready && !restartNeeded) {
-                NextButton(onClick = { Runtime.finishSetup() }, enabled = !busy) { Text("Finish setup") }
+                NextButton(onClick = ::launchSelectedGame, enabled = !busy) { Text("Finish setup & play") }
             }
             Text("NCAA NEXT 27 ${com.armsx2.BuildConfig.VERSION_NAME} • RC4 engine\nSettings, GPU drivers, controller mapping, touch controls, memory cards and save states remain available.",
                 style = MaterialTheme.typography.bodySmall)
@@ -243,6 +263,15 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
     error?.let { message ->
         NotifyOverlay(title = "Selection needs attention", message = message,
             onDismiss = { error = null }, idPrefix = "next-error")
+    }
+}
+
+@Composable
+private fun NextStatusRow(label: String, value: String, complete: Boolean) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, color = MaterialTheme.colorScheme.onSurface)
+        Text(if (complete) "✓ $value" else "• $value", color = if (complete) Color(0xFFBFF5D9) else Color(0xFFFFE2A6),
+            fontWeight = if (complete) FontWeight.Bold else FontWeight.Normal)
     }
 }
 
