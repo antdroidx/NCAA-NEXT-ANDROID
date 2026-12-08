@@ -13,7 +13,8 @@ import java.io.File
 
 @Composable
 fun NextSetupWizard(dataPath: String?, isoName: String?, biosName: String?, ready: Boolean, blocked: Boolean,
-                    onFolder: () -> Unit, onIso: () -> Unit, onBios: () -> Unit, onCreated: () -> Unit, onClose: () -> Unit) {
+                    onFolder: () -> Unit, onIso: () -> Unit, onBios: () -> Unit, onCreated: () -> Unit,
+                    onFinished: () -> Unit, onClose: () -> Unit) {
     val prefs = Runtime.prefs
     var step by remember { mutableIntStateOf(prefs.getInt("next.setup.step", 0).coerceIn(0, 5)) }
     var mode by remember { mutableStateOf(prefs.getString("next.setup.mode", "import") ?: "import") }
@@ -66,7 +67,7 @@ fun NextSetupWizard(dataPath: String?, isoName: String?, biosName: String?, read
                 Text(if (ready) "Ready to play" else "Some required files are unavailable", style = MaterialTheme.typography.titleLarge)
                 Text("Game: ${isoName ?: "Not selected"}\nBIOS: ${biosName ?: "Not selected"}\nData folder: ${dataPath ?: "Not selected"}")
                 Text("GPU drivers, controller mapping, touchscreen controls, memory cards and save states remain in the full emulator settings. Performance settings remain under your control.")
-                NextButton(onClick = { Runtime.finishSetup(); onClose() }, enabled = ready && !blocked) { Text("Finish setup") }
+                NextButton(onClick = onFinished, enabled = ready && !blocked) { Text("Finish setup & play") }
             }
         }
         if (step > 0) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
