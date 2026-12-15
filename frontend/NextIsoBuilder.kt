@@ -37,7 +37,9 @@ class NextIsoRecipe(val original: List<NextIsoFile>, val overlay: List<NextIsoFi
         /** Inventory is trusted only after the entire ZIP matches GitHub's published digest. */
         fun fromInstaller(original: List<NextIsoFile>, version: String, bytes: Long, sha256: String,
                           input: InputStream, progress: (Long) -> Unit, cancelled: () -> Boolean): NextIsoRecipe {
-            require(bytes in 1..(2L * 1024 * 1024 * 1024) && sha256.matches(Regex("[0-9a-f]{64}")))
+            // bytes is an optional progress hint. Archive integrity is determined by SHA-256,
+            // not by a mutable GitHub asset size or a CDN Content-Length header.
+            require(bytes in 0..(2L * 1024 * 1024 * 1024) && sha256.matches(Regex("[0-9a-f]{64}")))
             val digest = MessageDigest.getInstance("SHA-256")
             var consumed = 0L
             val counted = object : FilterInputStream(input) {
@@ -47,7 +49,7 @@ class NextIsoRecipe(val original: List<NextIsoFile>, val overlay: List<NextIsoFi
                 override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
                     NextIso9660.cancel(cancelled)
                     val n = `in`.read(buffer, offset, length)
-                    if (n > 0) { consumed += n; require(consumed <= bytes) { "Installer exceeds published size." }
+                    if (n > 0) { consumed += n
                         digest.update(buffer, offset, n); progress(consumed) }
                     return n
                 }
@@ -91,7 +93,6 @@ class NextIsoRecipe(val original: List<NextIsoFile>, val overlay: List<NextIsoFi
                 // ZipInputStream may stop before the central directory or trailing bytes.
                 // Its buffered read-ahead has already passed through the digest.
                 while (counted.read(buffer) >= 0) { }
-                require(consumed == bytes)
                 val actualArchiveHash = NextIso9660.hex(digest.digest())
                 val patch = manifest
                 if (patch == null) require(actualArchiveHash == sha256) { "Installer does not match the official $version release. Select the matching ZIP." }
@@ -114,12 +115,12 @@ class NextIsoRecipe(val original: List<NextIsoFile>, val overlay: List<NextIsoFi
                     }
                     require(patch.operations.any { it.kind != "remove" })
                     val patchVersion = if (patch.version.isBlank()) version else patch.version.let { if (it.startsWith("v")) it else "v$it" }
-                    return NextIsoRecipe(original, replacement, bytes, actualArchiveHash, patchVersion,
+                    return NextIsoRecipe(original, replacement, 0L, actualArchiveHash, patchVersion,
                         removed, payloadPaths, patch.sourceHashes)
                 }
             }
             require(overlay.any { it.path == "SLUS_212.14" }) { "Installer is missing the NEXT game executable." }
-            return NextIsoRecipe(original, overlay, bytes, sha256, version)
+            return NextIsoRecipe(original, overlay, 0L, sha256, version)
         }
         fun safeEntry(name: String): Boolean = name.isNotEmpty() && name.none { it in "\\\u0000\t\r\n:" } &&
             name.split('/').none { it == ".." || it == "." } && !name.startsWith('/')
@@ -287,8 +288,8 @@ class NextIsoBuilder(private val recipe: NextIsoRecipe, private val freeSpace: (
         private fun hash(input: InputStream, expected: Long, cancelled: () -> Boolean, progress: (Long) -> Unit = {}): String = input.use {
             val digest = MessageDigest.getInstance("SHA-256"); val buffer = ByteArray(1024 * 1024); var total = 0L
             while (true) { NextIso9660.cancel(cancelled); val n = it.read(buffer); if (n < 0) break
-                total += n; require(total <= expected) { "Input exceeds expected length." }; digest.update(buffer, 0, n); progress(total) }
-            require(total == expected) { "Input is truncated or unsupported." }; NextIso9660.hex(digest.digest())
+                total += n; if (expected > 0) require(total <= expected) { "Input exceeds expected length." }; digest.update(buffer, 0, n); progress(total) }
+            if (expected > 0) require(total == expected) { "Input is truncated or unsupported." }; NextIso9660.hex(digest.digest())
         }
     }
 }

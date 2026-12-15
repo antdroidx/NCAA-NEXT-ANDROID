@@ -29,9 +29,9 @@ class NextIsoBuilderTest {
     }
     private fun builder() = NextIsoBuilder(recipe(), freeSpace = { Long.MAX_VALUE })
 
-    @Test fun releaseInstallerInventoryBuildsVersionedIsoAndVerifiesTrailingZipBytes() = fixture { root, source ->
+    @Test fun releaseInstallerInventoryIgnoresStalePublishedSizeAndVerifiesHash() = fixture { root, source ->
         val zip = archive() + "zip trailing data".toByteArray()
-        val next = NextIsoRecipe.fromInstaller(entries(original), "v17.2", zip.size.toLong(), sha(zip), zip.inputStream(), {}, { false })
+        val next = NextIsoRecipe.fromInstaller(entries(original), "v17.2", zip.size.toLong() - 1, sha(zip), zip.inputStream(), {}, { false })
         assertEquals(entries(mods), next.overlay)
         val output = FileInputStream(source).use { NextIsoBuilder(next, { Long.MAX_VALUE }).build(it.channel, { zip.inputStream() }, root, {}, { false }) }
         assertEquals("NCAA_NEXT_27_v17.2.iso", output.name)

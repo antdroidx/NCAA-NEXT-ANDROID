@@ -14,7 +14,9 @@ data class NextGameRelease(val tag: String, val url: String, val bytes: Long, va
         require(uri.scheme == "https" && uri.host == "github.com" && uri.rawQuery == null && uri.rawFragment == null &&
             uri.path.startsWith("/ncaanext/ncaa-next-27/releases/download/$tag/") &&
             uri.path.substringAfterLast('/').matches(Regex("[A-Za-z0-9._-]+\\.zip"))) { "Invalid official installer URL." }
-        require(bytes in 1..(2L * 1024 * 1024 * 1024) && sha256.matches(Regex("[0-9a-f]{64}"))) { "Installer verification metadata unavailable." }
+        // GitHub's asset size is only a progress hint. A release can be valid even when a
+        // provider omits it or reports a stale value; the full SHA-256 is authoritative.
+        require(bytes in 0..(2L * 1024 * 1024 * 1024) && sha256.matches(Regex("[0-9a-f]{64}"))) { "Installer verification metadata unavailable." }
     }
     fun json(): String = JSONObject().put("tag", tag).put("url", url).put("bytes", bytes).put("sha256", sha256).toString()
 
@@ -112,22 +114,8 @@ data class NextGameRelease(val tag: String, val url: String, val bytes: Long, va
             val digest = Regex("sha256:([0-9a-f]{64})", RegexOption.IGNORE_CASE).find(row)?.groupValues?.get(1)?.lowercase()
                 ?: error("$tag installer digest is unavailable.")
             val url = "https://github.com/$RELEASE_REPO/releases/download/$tag/$fileName"
-            val bytes = headSize(url)
-            return NextGameRelease(tag, url, bytes, digest)
-        }
-
-        private fun headSize(url: String): Long {
-            val conn = TextureCatalog.RedirectingHttps.open(url, 15_000, 20_000, "NCAA_NEXT_RELEASES") {
-                requestMethod = "HEAD"
-                setRequestProperty("Accept", "application/octet-stream")
-                setRequestProperty("User-Agent", "NCAA-NEXT-Android")
-            } ?: error("Could not inspect the installer download.")
-            try {
-                check(conn.responseCode in 200..299) { "Installer metadata returned HTTP ${conn.responseCode}." }
-                val bytes = conn.contentLengthLong
-                require(bytes > 0) { "Installer size is unavailable." }
-                return bytes
-            } finally { conn.disconnect() }
+            // Do not HEAD the archive: redirects/CDNs are allowed to omit Content-Length.
+            return NextGameRelease(tag, url, 0L, digest)
         }
 
         private fun latestFromWeb(): NextGameRelease {
