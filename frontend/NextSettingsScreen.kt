@@ -30,6 +30,7 @@ enum class NextSettingsPage(val title: String, val summary: String, val category
     Controls("Controls", "All controller, touch, profile and motion controls", SettingsCategory.Controls),
     Hotkeys("Hotkeys", "Shortcuts for saves, menus and game actions", SettingsCategory.Hotkeys),
     OnScreen("On-Screen Options", "Performance indicators and on-screen display", SettingsCategory.OnScreen),
+    MemoryCards("Memory Cards", "Select cards for slot 1 and slot 2; create or import cards", SettingsCategory.Info),
 }
 
 object NextSettingsLinks {
@@ -59,7 +60,8 @@ fun NextSettingsScreen(game: GameInfo, initialCategory: SettingsCategory, onBack
     DisposableEffect(pageName) {
         val cycle: (Int) -> Unit = { direction ->
             val index = page?.ordinal ?: 0
-            select(NextSettingsPage.entries[(index + direction + 5) % 5])
+            val count = NextSettingsPage.entries.size
+            select(NextSettingsPage.entries[(index + direction + count) % count])
         }
         SettingsCategoryNav.cycle = cycle
         onDispose {
@@ -67,6 +69,9 @@ fun NextSettingsScreen(game: GameInfo, initialCategory: SettingsCategory, onBack
         }
     }
     MaterialTheme(colorScheme = nextColors()) {
+    if (page == NextSettingsPage.MemoryCards) {
+        com.armsx2.ui.memorycards.MemoryCardScreen(onBack = { back() }, game = game)
+    } else {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -103,6 +108,7 @@ fun NextSettingsScreen(game: GameInfo, initialCategory: SettingsCategory, onBack
                                     Text("Make the game work for your device.", style = MaterialTheme.typography.headlineSmall)
                                     Text("Choose a category. Changes save automatically. Graphics API, GPU driver and thread changes take effect the next time you start the game.")
                                     if (!wide) NextPageButtons(null, ::select)
+                                    SettingsQuickAccess(game, onMemoryCards = { select(NextSettingsPage.MemoryCards) })
                                     NextSettingsGroup("Starting defaults") {
                                         Text("Deinterlacing: None · Mipmapping: Off\nTexture replacement: Legacy · Async: On · Precache: Off\nBilinear / Trilinear: PS2 · MTVU: On\nSkip BIOS, GameDB fixes and compatibility patches: On")
                                         Text("Vulkan is the default graphics API. The options in each category remain editable.", style = MaterialTheme.typography.bodySmall)
@@ -114,11 +120,13 @@ fun NextSettingsScreen(game: GameInfo, initialCategory: SettingsCategory, onBack
                                         NextSettingsPage.Performance -> NextPerformanceSettings(viewModel.settings)
                                         NextSettingsPage.Graphics -> NextGraphicsSettings(viewModel.settings)
                                         NextSettingsPage.Controls -> {
+                                            SettingsQuickAccess(game, onMemoryCards = { select(NextSettingsPage.MemoryCards) })
                                             NextButton(onClick = { NextSettingsLinks.openControllers(game) }) { Text("Controller devices & bindings") }
                                             PadTab(viewModel.settings)
                                         }
                                         NextSettingsPage.Hotkeys -> HotkeysTab(viewModel.settings)
                                         NextSettingsPage.OnScreen -> OverlayTab(viewModel.settings)
+                                        NextSettingsPage.MemoryCards -> Unit
                                     }
                                 }
                             }
@@ -127,6 +135,7 @@ fun NextSettingsScreen(game: GameInfo, initialCategory: SettingsCategory, onBack
                 }
             }
         }
+    }
     }
     }
 }
