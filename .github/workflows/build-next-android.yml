@@ -117,6 +117,7 @@ jobs:
           python3 ../scripts/patch_step_resolution_verify.py
           python3 ../scripts/patch_crash_debugger.py
           python3 ../scripts/patch_game_exit.py
+          python3 ../scripts/patch_touch_visibility.py
           python3 ../scripts/patch_no_intro.py
           python3 ../scripts/verify_lifecycle_source.py
           python3 ../scripts/patch_native_stop.py
