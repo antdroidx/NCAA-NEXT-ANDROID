@@ -10,7 +10,7 @@ on:
       reuse_rc4_native:
         description: Reuse hash-verified RC4 native artifact for frontend iteration
         type: boolean
-        default: true
+        default: false
       development_signing:
         description: Use a cached development key (not for public distribution)
         type: boolean
@@ -290,12 +290,12 @@ jobs:
           grep -n "not supported by the ARM64 EE recompiler" pcsx2/Memory.cpp && exit 1 || true
 
 
-      - name: Apply 64MB folder memory card geometry
+      - name: Verify upstream folder memory card geometry
         working-directory: src
         run: |
           set -euxo pipefail
           python3 ../scripts/patch_folder_memcard_64mb.py
-          grep -n "NCAA_NEXT_FOLDER_CARD_MB = 64" pcsx2/SIO/Memcard/MemoryCardFolder.cpp
+          grep -n 'EmuConfig.Mcd\[m_slot\], 0, enableFiltering' pcsx2/SIO/Memcard/MemoryCardFolder.cpp
 
       - name: Apply per-game texture replacement methods
         working-directory: src
@@ -439,9 +439,9 @@ jobs:
           APP_LABEL='ARMSX2 Extended'
           if [ '${{ inputs.standalone_frontend }}' = true ]; then
             APPLICATION_ID=org.ncaanext.android
-            APP_LABEL='NCAA NEXT'
-            VERSION_CODE=11
-            VERSION_NAME=0.4.0-settings
+            APP_LABEL='NCAA NEXT 27'
+            VERSION_CODE=17
+            VERSION_NAME=0.4.6
           fi
           printf 'applicationId=%s\nversionCode=%s\nversionName=%s\nstandalone=%s\nreuseRc4Native=%s\n' "$APPLICATION_ID" "$VERSION_CODE" "$VERSION_NAME" '${{ inputs.standalone_frontend }}' '${{ inputs.reuse_rc4_native }}' >> "$PWD/../../../out/build-info.txt"
           ./gradlew :app:assembleGithubRelease :app:testGithubDebugUnitTest \
@@ -461,7 +461,7 @@ jobs:
           BUILT_APK="$PWD/app/build/outputs/apk/github/release/app-github-release.apk"
           FINAL_APK="$PWD/../../../out/ARMSX2-NCAA-NEXT-ANDROID-${VARIANT}-4K-release.apk"
           if [ '${{ inputs.standalone_frontend }}' = true ]; then
-            FINAL_APK="$PWD/../../../out/NCAA-NEXT-Android-0.4.0-settings.apk"
+            FINAL_APK="$PWD/../../../out/NCAA-NEXT-Android-0.4.6.apk"
           fi
           test -f "$BUILT_APK"
           cp -f "$BUILT_APK" "$FINAL_APK"
