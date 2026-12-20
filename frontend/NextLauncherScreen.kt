@@ -87,6 +87,7 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
     var isoCandidate by remember { mutableStateOf<Pair<Uri, String>?>(null) }
     var rootCandidate by remember { mutableStateOf<String?>(null) }
     var showSetupGuide by rememberSaveable { mutableStateOf(false) }
+    var showUpdates by rememberSaveable { mutableStateOf(false) }
     // Recheck permission and media after returning from Android settings or the picker.
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
@@ -170,6 +171,10 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
     }
 
     Surface(color = Color(0xFF09151B), contentColor = Color(0xFFEAF2F4)) {
+        if (showSetupGuide) NextSetupWizard(dataPath, isoName, biosName, ready, busy || restartNeeded,
+            onFolder = ::selectDataFolder, onIso = { isoPicker.launch(arrayOf("*/*")) }, onBios = { biosPicker.launch(arrayOf("*/*")) },
+            onCreated = { version++ }, onFinished = ::launchSelectedGame, onClose = { showSetupGuide = false })
+        else
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -189,35 +194,7 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
                 }
             }
             NextButton(onClick = { showSetupGuide = !showSetupGuide }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (showSetupGuide) "Hide setup & tools" else "Setup & tools")
-            }
-            if (showSetupGuide) NextSetupWizard(dataPath, isoName, biosName, ready, busy || restartNeeded,
-                onFolder = ::selectDataFolder, onIso = { isoPicker.launch(arrayOf("*/*")) }, onBios = { biosPicker.launch(arrayOf("*/*")) },
-                onCreated = { version++ }, onFinished = ::launchSelectedGame, onClose = { showSetupGuide = false })
-            if (showSetupGuide) {
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("FILES & MAINTENANCE", style = MaterialTheme.typography.labelLarge)
-                    Text("Change the ISO, data folder or BIOS. Existing saves and custom files stay in place.")
-                    NextButton(onClick = { isoPicker.launch(arrayOf("*/*")) }, enabled = !busy) {
-                        Text(if (isoName == null) "Select patched ISO" else "Change patched ISO")
-                    }
-                    NextButton(onClick = {
-                        try {
-                            if (Build.VERSION.SDK_INT >= 30 && !NextInstallation.hasStoragePermission()) {
-                                permissionLauncher.launch(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                                    Uri.parse("package:${context.packageName}")))
-                            } else if (Build.VERSION.SDK_INT < 30 && androidx.core.content.ContextCompat.checkSelfPermission(
-                                    context, android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                                legacyPermission.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                            } else folderPicker.launch(null)
-                        } catch (e: Exception) { error = "Cannot open storage settings: ${e.message}" }
-                    }, enabled = !busy) { Text("Select data folder / import installation") }
-                    NextButton(onClick = { biosPicker.launch(arrayOf("*/*")) }, enabled = !busy) { Text("Select PS2 BIOS") }
-                }
-            }
-            NextTextureSection(dataPath = dataPath, blocked = localBusy || restartNeeded)
-            NextUpdatesSection(blocked = busy)
+                Text(if (ready) "Review setup / change files" else "Start / resume guided setup")
             }
             if (localBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (!ready && !busy) Text("Select a readable patched ISO, BIOS and writable data folder to continue.")
@@ -227,6 +204,8 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
             }
             if (Runtime.setupComplete.value && !restartNeeded) {
                 if (!showSetupGuide) {
+                    TextButton(onClick = { showUpdates = !showUpdates }, enabled = !busy) { Text("Updates & maintenance") }
+                    if (showUpdates) NextUpdatesSection(blocked = busy)
                     NextButton(onClick = { onOpenNextSettings?.invoke() }, enabled = onOpenNextSettings != null && !busy) { Text("Settings") }
                     NextButton(onClick = { onOpenMenu?.invoke() }, enabled = onOpenMenu != null && !busy) { Text("Emulator tools") }
                     NextButton(onClick = { onOpenLibrary?.invoke() }, enabled = onOpenLibrary != null && !busy) { Text("Full game library") }

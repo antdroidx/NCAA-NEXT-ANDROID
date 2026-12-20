@@ -34,6 +34,7 @@ fun NextTextureSection(dataPath: String?, blocked: Boolean) {
     var choice by remember { mutableStateOf(prefs.getString(NextIsoTasks.RELEASE_CHOICE, "latest") ?: "latest") }
     var versions by remember { mutableStateOf<List<NextGameRelease>?>(null) }
     var choosing by remember { mutableStateOf(false) }
+    var options by remember { mutableStateOf(false) }
     fun choose(value: String) {
         prefs.edit().putString(NextIsoTasks.RELEASE_CHOICE, value).remove(NextIsoTasks.RELEASE).remove(NextIsoTasks.INSTALLER).commit()
         choice = value; choosing = false; NextIsoTasks.review.value = null
@@ -78,6 +79,7 @@ fun NextTextureSection(dataPath: String?, blocked: Boolean) {
             if (task.busy && task.kind == "iso") {
                 Text("ISO creation is using the installer. Texture actions are available when it finishes.")
             } else if (task.busy) {
+                Text("CURRENT OPERATION · IN PROGRESS", color = androidx.compose.ui.graphics.Color(0xFFFFE2A6))
                 Text(task.progress.phase)
                 if (task.progress.total > 0) {
                     LinearProgressIndicator(progress = { (task.progress.done.toFloat() / task.progress.total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
@@ -88,6 +90,12 @@ fun NextTextureSection(dataPath: String?, blocked: Boolean) {
             } else if (pending) {
                 NextButton(onClick = { start("recover") }, enabled = !blocked && dataPath != null) { Text("Recover interrupted installation") }
             } else {
+                if (plan == null) {
+                Text("Start by checking the official textures. When the check finishes, this page will show what needs installing.")
+                NextButton(onClick = { start("check") }, enabled = !blocked && dataPath != null) { Text("Check official textures") }
+                }
+                TextButton(onClick = { options = !options }) { Text(if (options) "Hide texture options" else "Version / downloaded ZIP options") }
+                if (options) {
                 NextButton(onClick = { choose("latest") }, enabled = !blocked && !task.busy) { Text("Use latest release textures") }
                 NextButton(onClick = {
                     choosing = !choosing
@@ -102,7 +110,9 @@ fun NextTextureSection(dataPath: String?, blocked: Boolean) {
                 }
                 NextButton(onClick = { start("check") }, enabled = !blocked && dataPath != null) { Text("Check / download official textures") }
                 NextButton(onClick = { zipPicker.launch(arrayOf("*/*")) }, enabled = !blocked && dataPath != null) { Text("Use downloaded Source ZIP for selected release") }
+                }
                 if (plan != null) {
+                    Text("✓ Texture check complete", color = androidx.compose.ui.graphics.Color(0xFFBFF5D9))
                     Text("${plan.added} missing • ${plan.conflicts} conflicting • ${plan.identical} already match")
                     Text("Source: ${task.release} · ${if (task.source == null) "Official GitHub" else "Selected Source ZIP"}")
                     Text(if (task.source != null) "Reads and verifies the complete selected ZIP; stages only selected files."
@@ -124,7 +134,10 @@ fun NextTextureSection(dataPath: String?, blocked: Boolean) {
                     else if (plan.root.usableSpace < plan.needed(false)) Text("Free more storage before installing. No files have been changed.")
                 }
             }
-            if (task.kind == "textures" && task.message.isNotBlank()) Text(task.message, style = MaterialTheme.typography.bodySmall)
+            if (task.kind == "textures" && task.message.isNotBlank()) {
+                if (!task.busy) Text("OPERATION FINISHED · Review the result below", color = androidx.compose.ui.graphics.Color(0xFF9FCBFF))
+                Text(task.message, style = MaterialTheme.typography.bodySmall)
+            }
             if (enabled != null) {
                 Text("NCAA NEXT texture loading: ${if (enabled == true) "Enabled" else "Disabled"}")
                 if (enabled == false) NextButton(onClick = {
