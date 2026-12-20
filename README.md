@@ -173,7 +173,7 @@ See [architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md),
 [development log](DEVELOPMENT_LOG.md), [acceptance plan](PHASE1_TEST_PLAN.md)
 and [inherited RC4 engine notes](RELEASE_NOTES_RC4.md).
 
-The native engine retains 128 MB EE RAM, selectable fastmem, 64 MB folder cards,
+The native engine retains 128 MB EE RAM, selectable fastmem, upstream folder-card geometry,
 Auto/Legacy/Current texture methods, index and streaming changes, NCAA filtering
 defaults, CPU/audio/VIF improvements and the RC4 lifecycle fixes. Known inherited
 issue: NEXT Press Start artwork can appear too dark. The current workflow builds
