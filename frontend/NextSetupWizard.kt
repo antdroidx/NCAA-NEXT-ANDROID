@@ -2,9 +2,13 @@
 package com.armsx2.next
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.armsx2.runtime.MainActivityRuntime as Runtime
 import kotlinx.coroutines.Dispatchers
@@ -29,9 +33,15 @@ fun NextSetupWizard(dataPath: String?, isoName: String?, biosName: String?, read
             else "Existing installation folders detected: ${found.joinToString()}. Files are used in place."
         }
     } }
-    Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("SETUP · ${step + 1} OF 6", style = MaterialTheme.typography.labelLarge)
-        LinearProgressIndicator(progress = { (step + 1) / 6f }, modifier = Modifier.fillMaxWidth())
+    val task by NextTextureTasks.state.collectAsState()
+    val locked = blocked || task.busy
+    BackHandler { if (!task.busy) { if (step > 0 && !blocked) go(step - 1) else onClose() } }
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    key(step) { Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("NCAA NEXT 27 · SETUP", style = MaterialTheme.typography.titleMedium)
+        Text("Step ${step + 1} of 6 · ${listOf("Start", "Storage", "Game", "BIOS", "Textures", "Finish")[step]}", color = Color(0xFF9FCBFF), style = MaterialTheme.typography.titleLarge)
+        Text("Your place is saved. Use Next to move between setup pages.", style = MaterialTheme.typography.bodySmall)
+        HorizontalDivider()
         when (step) {
             0 -> {
                 Text("How would you like to set up NCAA NEXT?", style = MaterialTheme.typography.titleLarge)
@@ -48,9 +58,9 @@ fun NextSetupWizard(dataPath: String?, isoName: String?, biosName: String?, read
             }
             2 -> {
                 Text("${if (mode == "create") "Create" else "Select"} your patched game", style = MaterialTheme.typography.titleLarge)
-                if (mode == "create") NextIsoSection(blocked, onCreated)
+                if (mode == "create" && isoName == null) NextIsoSection(blocked, onCreated)
                 Text("Selected game: ${isoName ?: "None"}")
-                NextButton(onClick = onIso, enabled = !blocked) { Text("Select already patched ISO") }
+                if (mode != "create" || isoName != null) NextButton(onClick = onIso, enabled = !blocked) { Text("Select already patched ISO") }
             }
             3 -> {
                 Text("Select your PS2 BIOS", style = MaterialTheme.typography.titleLarge)
@@ -70,12 +80,18 @@ fun NextSetupWizard(dataPath: String?, isoName: String?, biosName: String?, read
                 NextButton(onClick = onFinished, enabled = ready && !blocked) { Text("Finish setup & play") }
             }
         }
+        val complete = when (step) { 1 -> dataPath != null; 2 -> isoName != null; 3 -> biosName != null; else -> false }
+        if (complete && !locked) Surface(color = Color(0xFF163D32), shape = MaterialTheme.shapes.medium) {
+            Text("✓ Step complete. Select Next when you are ready.", Modifier.padding(16.dp), color = Color(0xFFBFF5D9))
+        }
+        if (task.busy) Text("IN PROGRESS · Wait for this operation to finish. Setup navigation will become available afterward.", color = Color(0xFFFFE2A6))
         if (step > 0) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            NextButton(onClick = { go(step - 1) }, enabled = !blocked) { Text("Back") }
-            if (step < 5) NextButton(onClick = { go(step + 1) }, enabled = !blocked && when (step) { 1 -> dataPath != null; 2 -> isoName != null; 3 -> biosName != null; else -> true }) {
-                Text(if (step == 4) "Continue / skip textures" else "Continue")
+            NextButton(onClick = { go(step - 1) }, enabled = !locked) { Text("Back") }
+            if (step < 5) NextButton(onClick = { go(step + 1) }, enabled = !locked && (complete || step == 4)) {
+                Text(if (step == 4) "Next / skip textures" else "Next")
             }
         }
-        NextButton(onClick = onClose, enabled = !blocked) { Text("Save & return to launcher") }
-    } }
+        if (blocked && !task.busy) Text("Setup is paused. Return to the launcher to finish the storage change or review the current operation.", color = Color(0xFFFFE2A6))
+        NextButton(onClick = onClose, enabled = !task.busy) { Text("Save & exit setup") }
+    } } }
 }

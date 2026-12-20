@@ -8,6 +8,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -37,6 +39,8 @@ fun NextIsoSection(blocked: Boolean, onCreatedSelected: () -> Unit) {
     var releaseError by remember { mutableStateOf<String?>(null) }
     var older by remember { mutableStateOf<List<NextGameRelease>?>(null) }
     var choosingVersion by remember { mutableStateOf(false) }
+    var page by rememberSaveable { mutableIntStateOf(0) }
+    var showVersions by remember { mutableStateOf(false) }
     fun chooseRelease(value: NextGameRelease, choice: String) {
         val edit = prefs.edit().putString(NextIsoTasks.RELEASE, value.json()).putString(NextIsoTasks.RELEASE_CHOICE, choice)
         if (release?.tag != value.tag) edit.remove(NextIsoTasks.INSTALLER)
@@ -82,9 +86,9 @@ fun NextIsoSection(blocked: Boolean, onCreatedSelected: () -> Unit) {
         NextTextureTasks.start(context, action, request)
     } catch (e: Exception) { error = e.message } }
     Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("CREATE NEXT 27 ISO", style = MaterialTheme.typography.labelLarge)
-        Text("Create a separate patched image from your original NCAA Football 06 USA ISO and a PS2 ISO Builder install.txt patch ZIP or official installer ZIP. Your original stays in place.")
+        Text("CREATE YOUR GAME · ${listOf("1. Original game", "2. Installer ZIP", "3. Output & check")[page]}", style = MaterialTheme.typography.labelLarge, color = Color(0xFF9FCBFF))
         if (task.busy && task.kind == "iso") {
+            Text("CURRENT OPERATION · IN PROGRESS", color = Color(0xFFFFE2A6))
             Text(task.progress.phase)
             if (task.progress.total > 0) {
                 LinearProgressIndicator(progress = { (task.progress.done.toFloat() / task.progress.total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
@@ -93,9 +97,13 @@ fun NextIsoSection(blocked: Boolean, onCreatedSelected: () -> Unit) {
             if (task.progress.detail.isNotBlank()) Text(task.progress.detail)
             if (task.cancellable) NextButton(onClick = { NextTextureTasks.cancel(context) }) { Text("Cancel ISO creation") }
         } else {
+            if (last != null && File(last).isFile) Text("✓ ISO creation complete. Select Use created ISO below to continue setup.", color = Color(0xFFBFF5D9))
+            if (page == 1) {
             Text("Game version: ${release?.tag ?: "Checking latest release…"}${if (releaseChoice == "latest") " · latest by default" else " · manually selected"}")
             if (loadingRelease) LinearProgressIndicator(Modifier.fillMaxWidth())
             releaseError?.let { Text(it); if (release != null) Text("Last selected version: ${release!!.tag}. Retry to check for a newer release.") }
+            TextButton(onClick = { showVersions = !showVersions }) { Text("Version options") }
+            if (showVersions) {
             NextButton(onClick = { refreshLatest() }, enabled = !blocked && !task.busy && !loadingRelease) { Text("Use latest release / refresh") }
             NextButton(onClick = {
                 choosingVersion = !choosingVersion
@@ -110,11 +118,20 @@ fun NextIsoSection(blocked: Boolean, onCreatedSelected: () -> Unit) {
                     NextButton(onClick = { chooseRelease(value, value.tag); choosingVersion = false }, enabled = !blocked && !task.busy && !loadingRelease) { Text("Use ${value.tag}") }
                 }
             }
+            }
+            Text("Download the installer, then return here and select the downloaded ZIP.")
+            }
+            if (page == 0) {
+            Text("Select your original NCAA Football 06 USA ISO. A separate patched game will be created.")
             Text("Original ISO: ${original?.let { Uri.parse(it).lastPathSegment?.substringAfterLast('/') } ?: "Not selected"}")
             NextButton(onClick = { originalPicker.launch(arrayOf("*/*")) }, enabled = !blocked && !task.busy) { Text("Select original game ISO") }
+            }
+            if (page == 1) {
             Text("Patch / installer ZIP: ${if (installer == null) "Not selected" else "Selected"}")
             NextButton(onClick = { installerPicker.launch(arrayOf("*/*")) }, enabled = !blocked && !task.busy && !loadingRelease && release != null) { Text("Select ${release?.tag ?: "latest"} patch or installer ZIP") }
             NextButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release!!.url))) }.onFailure { error = "No download app is available." } }, enabled = !blocked && !task.busy && !loadingRelease && release != null) { Text("Download ${release?.tag ?: "latest"} ISO installer") }
+            }
+            if (page == 2) {
             Text("Output folder: ${output ?: "Not selected"}")
             NextButton(onClick = { folderPicker.launch(null) }, enabled = !blocked && !task.busy && NextInstallation.hasStoragePermission()) { Text("Choose ISO output folder") }
             if (!NextInstallation.hasStoragePermission()) Text("Grant file access using the data-folder selection first.")
@@ -122,10 +139,16 @@ fun NextIsoSection(blocked: Boolean, onCreatedSelected: () -> Unit) {
             else {
                 NextButton(onClick = { start("iso-check") }, enabled = !blocked && !task.busy && !loadingRelease && release != null && original != null && installer != null && output != null) { Text("Check ISO creation requirements") }
                 checked?.let {
+                    Text("✓ Check complete. Ready to create your game.", color = Color(0xFFBFF5D9))
                     Text("Original: ${it.files} files. Required free space: ${gibIso(it.needed)} GiB including temporary mod files and safety margin. Free: ${gibIso(File(output!!).usableSpace)} GiB.")
                     Text("The installer is verified before staging. The output is checked against every expected file hash before it becomes selectable.")
                     NextButton(onClick = { confirm = true }, enabled = !blocked && !task.busy && !loadingRelease && File(output!!).usableSpace >= it.needed) { Text("Create separate patched ISO") }
                 }
+            }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (page > 0) TextButton(onClick = { page-- }, enabled = !blocked) { Text("Previous game step") }
+                if (page < 2) NextButton(onClick = { page++ }, enabled = !blocked && !loadingRelease && if (page == 0) original != null else installer != null) { Text("Next game step") }
             }
             if (last != null) {
                 Text("Last verified output: $last")
