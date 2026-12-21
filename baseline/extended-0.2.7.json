@@ -1,0 +1,10 @@
+{
+  "repository": "antdroidx/ARMSX2-EXTENDED-ANDROID",
+  "release": "v0.2.7",
+  "source_commit": "5dca560600b9a52d02e95ef746d92fc1f01eb929",
+  "workflow_run": 50715608007,
+  "apk_sha256": "bdd1a9028ff2543f39b6d085d530921ac5071780d5328b3072c2fba7aa8ae14b",
+  "certificate_sha256": "d2630f9d724968df1fb562343e57c0bcfad905755621dc12ee2af23d31b07cb3",
+  "core_sha256": "f96dcdf3dffb5c6840062680a0f786ddc29d78d9e00f467e5ef346c59bbe09c8",
+  "notes": "Wrapper 0.4.7 imports the published ARM64 native libraries without modification. Wrapper frontend and update signing remain independent. Native rebuilds apply the imported Extended 0.2.7 source patches; RC4 reuse is disabled."
+}

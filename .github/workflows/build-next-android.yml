@@ -305,13 +305,18 @@ jobs:
           python3 ../scripts/prepare_texture_modes.py
           python3 ../scripts/verify_texture_modes.py
 
-      - name: Apply verified alpha correction and cover-launch compatibility
+      - name: Apply Extended 0.2.7 Legacy opacity and alpha tracking fixes
         working-directory: src
         run: |
           set -euo pipefail
-          python3 ../scripts/patch_atlas_alpha.py
+          python3 ../scripts/patch_replacement_alpha_tracking.py
+          python3 ../scripts/verify_replacement_alpha_tracking.py
+          python3 ../scripts/patch_legacy_opacity.py
+          python3 ../scripts/verify_legacy_opacity.py
+          python3 ../scripts/verify_replacement_alpha_passthrough.py
           python3 ../scripts/patch_cover_launch_128111.py
-          python3 ../scripts/verify_atlas_alpha.py
+          python3 ../scripts/patch_upstream_gs_efficiency.py
+          python3 ../scripts/verify_upstream_gs_efficiency.py
 
       - name: Cache replacement texture filenames
         working-directory: src
@@ -423,6 +428,7 @@ jobs:
           mkdir -p "$CCACHE_DIR"
           ccache --zero-stats
           BUILD_START=$(date +%s)
+          (cd ../.. && python3 ../scripts/verify_replacement_alpha_passthrough.py)
           DEVELOPMENT_SIGNING='${{ inputs.development_signing }}'
 
           # Android update ordering is independent of the public release label.
@@ -442,8 +448,8 @@ jobs:
           if [ '${{ inputs.standalone_frontend }}' = true ]; then
             APPLICATION_ID=org.ncaanext.android
             APP_LABEL='NCAA NEXT 27'
-            VERSION_CODE=17
-            VERSION_NAME=0.4.6
+            VERSION_CODE=18
+            VERSION_NAME=0.4.7
           fi
           printf 'applicationId=%s\nversionCode=%s\nversionName=%s\nstandalone=%s\nreuseRc4Native=%s\n' "$APPLICATION_ID" "$VERSION_CODE" "$VERSION_NAME" '${{ inputs.standalone_frontend }}' '${{ inputs.reuse_rc4_native }}' >> "$PWD/../../../out/build-info.txt"
           ./gradlew :app:assembleGithubRelease :app:testGithubDebugUnitTest \
@@ -463,7 +469,7 @@ jobs:
           BUILT_APK="$PWD/app/build/outputs/apk/github/release/app-github-release.apk"
           FINAL_APK="$PWD/../../../out/ARMSX2-NCAA-NEXT-ANDROID-${VARIANT}-4K-release.apk"
           if [ '${{ inputs.standalone_frontend }}' = true ]; then
-            FINAL_APK="$PWD/../../../out/NCAA-NEXT-Android-0.4.6.apk"
+            FINAL_APK="$PWD/../../../out/NCAA-NEXT-Android-0.4.7.apk"
           fi
           test -f "$BUILT_APK"
           cp -f "$BUILT_APK" "$FINAL_APK"
