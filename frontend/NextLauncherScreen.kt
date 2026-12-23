@@ -87,7 +87,7 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
     var isoCandidate by remember { mutableStateOf<Pair<Uri, String>?>(null) }
     var rootCandidate by remember { mutableStateOf<String?>(null) }
     var showSetupGuide by rememberSaveable { mutableStateOf(false) }
-    var showUpdates by rememberSaveable { mutableStateOf(false) }
+    var showFileUpdates by rememberSaveable { mutableStateOf(false) }
     // Recheck permission and media after returning from Android settings or the picker.
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
@@ -171,7 +171,9 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
     }
 
     Surface(color = Color(0xFF09151B), contentColor = Color(0xFFEAF2F4)) {
-        if (showSetupGuide) NextSetupWizard(dataPath, isoName, biosName, ready, busy || restartNeeded,
+        if (showFileUpdates) NextFileUpdatesScreen(dataPath, busy || restartNeeded,
+            onCreated = { version++; showFileUpdates = false }, onBack = { showFileUpdates = false })
+        else if (showSetupGuide) NextSetupWizard(dataPath, isoName, biosName, ready, busy || restartNeeded,
             onFolder = ::selectDataFolder, onIso = { isoPicker.launch(arrayOf("*/*")) }, onBios = { biosPicker.launch(arrayOf("*/*")) },
             onCreated = { version++ }, onFinished = ::launchSelectedGame, onClose = { showSetupGuide = false })
         else
@@ -193,6 +195,7 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
                     }
                 }
             }
+            NextButton(onClick = { showFileUpdates = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Update files") }
             NextButton(onClick = { showSetupGuide = !showSetupGuide }, modifier = Modifier.fillMaxWidth()) {
                 Text(if (ready) "Review setup / change files" else "Start / resume guided setup")
             }
@@ -204,8 +207,6 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
             }
             if (Runtime.setupComplete.value && !restartNeeded) {
                 if (!showSetupGuide) {
-                    TextButton(onClick = { showUpdates = !showUpdates }, enabled = !busy) { Text("Updates & maintenance") }
-                    if (showUpdates) NextUpdatesSection(blocked = busy)
                     NextButton(onClick = { onOpenNextSettings?.invoke() }, enabled = onOpenNextSettings != null && !busy) { Text("Settings") }
                     NextButton(onClick = { onOpenMenu?.invoke() }, enabled = onOpenMenu != null && !busy) { Text("Emulator tools") }
                     NextButton(onClick = { onOpenLibrary?.invoke() }, enabled = onOpenLibrary != null && !busy) { Text("Full game library") }
@@ -213,7 +214,7 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
             } else if (ready && !restartNeeded) {
                 NextButton(onClick = ::launchSelectedGame, enabled = !busy) { Text("Finish setup & play") }
             }
-            Text("NCAA NEXT 27 ${com.armsx2.BuildConfig.VERSION_NAME} • RC4 engine\nSettings, GPU drivers, controller mapping, touch controls, memory cards and save states remain available.",
+            Text("NCAA NEXT 27 ${com.armsx2.BuildConfig.VERSION_NAME} • Extended 0.2.7 engine\nSettings, GPU drivers, controller mapping, touch controls, memory cards and save states remain available.",
                 style = MaterialTheme.typography.bodySmall)
         }
     }
@@ -243,6 +244,37 @@ private fun NextLauncherContent(onOpenMenu: (() -> Unit)?, onOpenLibrary: (() ->
         NotifyOverlay(title = "Selection needs attention", message = message,
             onDismiss = { error = null }, idPrefix = "next-error")
     }
+}
+
+@Composable
+private fun NextFileUpdatesScreen(dataPath: String?, blocked: Boolean, onCreated: () -> Unit, onBack: () -> Unit) {
+    var page by rememberSaveable { mutableIntStateOf(0) }
+    val task by NextTextureTasks.state.collectAsState()
+    fun back() { if (!task.busy) { if (page == 0) onBack() else page = 0 } }
+    BackHandler { back() }
+    key(page) { Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("NCAA NEXT 27 · UPDATE FILES", style = MaterialTheme.typography.titleLarge, color = Color(0xFF9FCBFF))
+        NextButton(onClick = { back() }, enabled = !task.busy) { Text(if (page == 0) "Back to launcher" else "Back to update files") }
+        when (page) {
+            0 -> {
+                Text("Choose what you want to update.")
+                if (dataPath == null) Text("Select your data folder in guided setup before updating game files or textures.")
+                NextButton(onClick = { page = 1 }, enabled = !blocked && dataPath != null) { Text("Create / update game ISO") }
+                NextButton(onClick = { page = 2 }, enabled = !blocked && dataPath != null) { Text("Update / repair textures") }
+                NextButton(onClick = { page = 3 }, enabled = !task.busy) { Text("Check versions & app updates") }
+                if (blocked && !task.busy) Text("Finish the storage change or restart from the launcher before updating files.")
+            }
+            1 -> {
+                Text("Create an updated ISO", style = MaterialTheme.typography.titleMedium)
+                Text("Use your original NCAA Football 06 USA ISO and the chosen release's installer ZIP to build a separate updated game. Select Use created ISO when it finishes.")
+                NextIsoSection(blocked, onCreated)
+            }
+            2 -> NextTextureSection(dataPath, blocked)
+            3 -> NextUpdatesSection(blocked)
+        }
+        if (task.busy) Text("An operation is running. Navigation is available when it finishes.", color = Color(0xFFFFE2A6))
+    } }
 }
 
 @Composable
